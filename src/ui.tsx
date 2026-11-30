@@ -71,8 +71,8 @@ export function HabitRow() {
   return <div className="habits">{habits.map(h => {
     const on = isDone(h, k), s = streak(h)
     return <button key={h} className={'habit' + (on ? ' on' : '')} onClick={() => toggle(h, k)}>
-      <span className="name">{h}<span style={{ width: 18, height: 18, lineHeight: 0 }}>{on ? Icon.check : null}</span></span>
-      <span className="streak row" style={{ gap: 4 }}><span style={{ width: 13, lineHeight: 0, color: s ? (on ? 'inherit' : 'var(--warn)') : 'var(--faint)' }}>{Icon.flame}</span>{s} day{s === 1 ? '' : 's'}</span>
+      <span className="name">{h}<span style={{ width: 20, height: 20, lineHeight: 0, borderRadius: 99, border: on ? 0 : '1.5px solid var(--faint)', padding: on ? 0 : 0 }}>{on ? Icon.check : null}</span></span>
+      <span className="row" style={{ gap: 6, alignItems: 'baseline' }}><span className="count">{s}</span><span className="streak row" style={{ gap: 3 }}><span style={{ width: 13, lineHeight: 0, color: s ? (on ? 'inherit' : 'var(--warn)') : 'var(--faint)' }}>{Icon.flame}</span>day streak</span></span>
     </button>
   })}</div>
 }

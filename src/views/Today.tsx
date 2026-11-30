@@ -9,6 +9,19 @@ import { useUni, Assignment, Exam } from './Uni'
 
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 
+export function Hero() {
+  const { settings } = useStore()
+  const n = daysBetween(today(), parseKey(settings.raceDate)); const w = weekInfo(today(), settings)
+  if (n < 0) return null
+  return <div className="hero">
+    <div className="row between" style={{ alignItems: 'flex-start' }}>
+      <div><div className="n">{n}</div><div className="lbl">days to {settings.raceName}</div></div>
+      {w && <div style={{ textAlign: 'right' }}><div className="tag">{w.phase}{w.recovery ? ' · recovery' : ''}</div><div className="lbl">Week {w.index + 1} of {w.total}</div></div>}
+    </div>
+    {w && <div className="track"><div style={{ width: `${(w.index + 1) / w.total * 100}%` }} /></div>}
+  </div>
+}
+
 export function Countdown() {
   const { settings } = useStore()
   const n = daysBetween(today(), parseKey(settings.raceDate)); const w = weekInfo(today(), settings)
@@ -46,7 +59,8 @@ export default function Today() {
 
   return <div>
     <div className="head"><div><div className="sub">{fmtDay(t0)}</div><h1>{greet()}, Kyle</h1></div>
-      <div className="row wrap"><Countdown /><div className="seg"><button className={mode === 'day' ? 'on' : ''} onClick={() => setM('day')}>Day</button><button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>Week</button></div></div></div>
+      <div className="row wrap"><div className="seg"><button className={mode === 'day' ? 'on' : ''} onClick={() => setM('day')}>Day</button><button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>Week</button></div></div></div>
+    <Hero />
     <div style={{ marginBottom: 16 }}><HabitRow /></div>
     {errors.length > 0 && <div className="chip warn" style={{ marginBottom: 12, whiteSpace: 'normal' }}>Calendar problem: {errors.join('; ')}</div>}
 

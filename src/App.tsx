@@ -26,7 +26,7 @@ function Shell() {
   const go = (id: string) => { location.hash = id; window.scrollTo(0, 0) }
   const T = TABS.find(t => t.id === tab) || TABS[0]
   return <div className="app">
-    <nav className="side"><div className="brand"><img src="/icon.svg" alt="" />Kyle</div>
+    <nav className="side"><div className="brand"><span className="logo">K</span>Kyle</div>
       {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
     <main className="main">{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <T.C />}</main>
     <nav className="tabbar">{TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
@@ -44,7 +44,7 @@ function Auth() {
     if (r.error) setMsg(r.error.message)
     else if (mode === 'up' && !r.data.session) setMsg('Account created. Check your email to confirm, then sign in here.')
   }
-  return <div className="auth"><div className="brand" style={{ padding: 0, marginBottom: 6 }}><img src="/icon.svg" alt="" />Kyle</div>
+  return <div className="auth"><div className="brand" style={{ padding: 0, marginBottom: 6 }}><span className="logo">K</span>Kyle</div>
     <p className="sub" style={{ marginTop: 0 }}>Training, uni, tasks and habits in one place.</p>
     <form className="card form" onSubmit={submit}>
       <label className="f">Email<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>

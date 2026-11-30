@@ -25,6 +25,8 @@ export default function Settings() {
   return <div>
     <div className="head"><h1>Settings</h1></div>
     <div className="grid">
+      <div className="card"><h2>Look</h2><div className="theme-pick">{([['midnight', 'Midnight', ['#0a0b0f', '#14161c', '#c8f560']], ['clean', 'Clean', ['#f4f5f8', '#ffffff', '#2f5bff']], ['sunrise', 'Sunrise', ['#fbf6f0', '#ffffff', '#ff5a1f']]] as const).map(([id, name, sw]) =>
+        <button key={id} className={settings.theme === id ? 'on' : ''} onClick={() => saveSettings({ theme: id })}><div className="sw">{sw.map(c => <span key={c} style={{ background: c }} />)}</div>{name}</button>)}</div></div>
       <div className="card"><h2>Race & training</h2><div className="form">
         <label className="f">Race<input value={settings.raceName} onChange={e => saveSettings({ raceName: e.target.value })} /></label>
         <div className="two"><label className="f">Race date<input type="date" value={settings.raceDate} onChange={e => e.target.value && saveSettings({ raceDate: e.target.value })} /></label>

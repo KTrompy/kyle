@@ -11,14 +11,15 @@ type Ctx = {
   settings: Settings; saveSettings: (p: Partial<Settings>) => Promise<void>
   error: string | null
 }
+export type Theme = 'midnight' | 'clean' | 'sunrise'
 export type Calendar = { name: string; url: string; color: string; type: 'google' | 'uni' | 'other' }
 export type Settings = {
   raceName: string; raceDate: string; planStart: string; weeklyHours: number; restDay: number
-  calendars: Calendar[]; habits: string[]; level: 'new' | 'some' | 'experienced'
+  calendars: Calendar[]; habits: string[]; level: 'new' | 'some' | 'experienced'; theme: Theme
 }
 export const DEFAULT_SETTINGS: Settings = {
   raceName: 'IRONMAN 70.3 Durban', raceDate: '2027-06-13', planStart: '2026-11-30', weeklyHours: 8, restDay: 1,
-  calendars: [], habits: ['Training', 'Read', 'Plan tomorrow'], level: 'some'
+  calendars: [], habits: ['Training', 'Read', 'Plan tomorrow'], level: 'some', theme: (() => { try { return (localStorage.getItem('theme') as Theme) || 'midnight' } catch { return 'midnight' } })()
 }
 const C = createContext<Ctx>(null as any)
 export const useStore = () => useContext(C)
@@ -72,5 +73,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else await add('settings', { ...DEFAULT_SETTINGS, ...p })
   }, [settingsItem, update, add])
 
+  useEffect(() => { document.documentElement.dataset.theme = settings.theme; try { localStorage.setItem('theme', settings.theme) } catch { } const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()) }, [settings.theme])
   return <C.Provider value={{ items, loading, of, add, update, remove, settings, saveSettings, error }}>{children}</C.Provider>
 }
