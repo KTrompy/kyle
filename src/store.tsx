@@ -19,7 +19,7 @@ export type Settings = {
 }
 export const DEFAULT_SETTINGS: Settings = {
   raceName: 'IRONMAN 70.3 Durban', raceDate: '2027-06-13', planStart: '2026-11-30', weeklyHours: 8, restDay: 1,
-  calendars: [], habits: ['Training', 'Read', 'Plan tomorrow'], level: 'some', theme: (() => { try { return (localStorage.getItem('theme') as Theme) || 'midnight' } catch { return 'midnight' } })()
+  calendars: [], habits: ['Training', 'Read', 'Plan tomorrow'], level: 'some', theme: (() => { try { return (localStorage.getItem('theme') as Theme) || 'sunrise' } catch { return 'sunrise' } })()
 }
 const C = createContext<Ctx>(null as any)
 export const useStore = () => useContext(C)

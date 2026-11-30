@@ -34,11 +34,11 @@ export default function Training() {
     <div className="head"><div><h1>Training</h1><div className="sub">{settings.raceName} · {fmtDay(parseKey(settings.raceDate))}</div></div>
       <button className="btn primary" onClick={() => setLogFor({})}>Log activity</button></div>
     <div className="grid" style={{ marginBottom: 16 }}>
-      <div className="card"><div className="row between" style={{ alignItems: 'flex-end' }}>
-        <div><div className="big">{Math.max(0, daysLeft)}</div><div className="sub small">days to race{wNow ? ` · week ${wNow.index + 1} of ${wNow.total}` : ''}</div></div>
-        {wNow && <div style={{ textAlign: 'right' }}><b>{wNow.phase}</b>{wNow.recovery && <div className="chip">Recovery week</div>}<div className="tiny sub">{PHASES.find(p => p[0] === wNow.phase)?.[1]}</div></div>}</div>
+      <div className="hero" style={{ marginBottom: 0 }}><div className="row between" style={{ alignItems: 'flex-start' }}>
+        <div><div className="n">{Math.max(0, daysLeft)}</div><div className="lbl">days to race{wNow ? ` · week ${wNow.index + 1} of ${wNow.total}` : ''}</div></div>
+        {wNow && <div style={{ textAlign: 'right' }}><div className="tag">{wNow.phase}{wNow.recovery ? ' · recovery' : ''}</div><div className="lbl" style={{ fontSize: 13 }}>{PHASES.find(p => p[0] === wNow.phase)?.[1]}</div></div>}</div>
         <div className="phases">{Array.from({ length: total }, (_, i) => { const wi = weekInfo(addDays(startOfWeek(parseKey(settings.planStart)), i * 7), settings)!; return <div key={i} title={`Week ${i + 1}: ${wi.phase}`} className={i === wNow?.index ? 'cur' : wNow && i < wNow.index ? 'past' : ''} style={{ flex: 1, opacity: wi.recovery ? .5 : 1 }} /> })}</div>
-        <div className="row between tiny sub" style={{ marginTop: 6 }}><span>{MON[parseKey(settings.planStart).getMonth()]}</span><span>Base → Build → Peak → Taper</span><span>{MON[parseKey(settings.raceDate).getMonth()]}</span></div>
+        <div className="row between tiny" style={{ marginTop: 6, opacity: .85 }}><span>{MON[parseKey(settings.planStart).getMonth()]}</span><span>Base → Build → Peak → Taper</span><span>{MON[parseKey(settings.raceDate).getMonth()]}</span></div>
       </div>
       <div className="card"><div className="row between"><h2 style={{ margin: 0 }}>This week</h2><span className="tiny sub">{done.length}/{planned.length} sessions</span></div>
         <div className="stack" style={{ marginTop: 12 }}>{sports.map(sp => { const p = pMin(sp), d = dMin(sp); return <div key={sp}>
