@@ -1,0 +1,76 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react'
+import { supabase } from './supabase'
+
+export type Item<T = any> = { id: string; kind: string; data: T; created_at: string; updated_at: string }
+type Ctx = {
+  items: Item[]; loading: boolean
+  of: <T = any>(kind: string) => Item<T>[]
+  add: (kind: string, data: any) => Promise<Item | null>
+  update: (id: string, patch: any) => Promise<void>
+  remove: (id: string) => Promise<void>
+  settings: Settings; saveSettings: (p: Partial<Settings>) => Promise<void>
+  error: string | null
+}
+export type Calendar = { name: string; url: string; color: string; type: 'google' | 'uni' | 'other' }
+export type Settings = {
+  raceName: string; raceDate: string; planStart: string; weeklyHours: number; restDay: number
+  calendars: Calendar[]; habits: string[]; level: 'new' | 'some' | 'experienced'
+}
+export const DEFAULT_SETTINGS: Settings = {
+  raceName: 'IRONMAN 70.3 Durban', raceDate: '2027-06-13', planStart: '2026-11-30', weeklyHours: 8, restDay: 1,
+  calendars: [], habits: ['Training', 'Read', 'Plan tomorrow'], level: 'some'
+}
+const C = createContext<Ctx>(null as any)
+export const useStore = () => useContext(C)
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<Item[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const ref = useRef<Item[]>([]); ref.current = items
+
+  const load = useCallback(async () => {
+    const all: Item[] = []
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from('items').select('*').order('created_at').range(from, from + 999)
+      if (error) { setError(error.message); break }
+      all.push(...(data as Item[])); if (!data || data.length < 1000) break
+    }
+    setItems(all); setLoading(false)
+  }, [])
+  useEffect(() => {
+    load()
+    const f = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', f)
+    return () => document.removeEventListener('visibilitychange', f)
+  }, [load])
+
+  const add = useCallback(async (kind: string, data: any) => {
+    const { data: row, error } = await supabase.from('items').insert({ kind, data }).select().single()
+    if (error) { setError(error.message); return null }
+    setItems(s => [...s, row as Item]); return row as Item
+  }, [])
+  const update = useCallback(async (id: string, patch: any) => {
+    const cur = ref.current.find(i => i.id === id); if (!cur) return
+    const data = { ...cur.data, ...patch }
+    ref.current = ref.current.map(i => i.id === id ? { ...i, data } : i)
+    setItems(ref.current)
+    const { error } = await supabase.from('items').update({ data }).eq('id', id)
+    if (error) setError(error.message)
+  }, [])
+  const remove = useCallback(async (id: string) => {
+    setItems(s => s.filter(i => i.id !== id))
+    const { error } = await supabase.from('items').delete().eq('id', id)
+    if (error) setError(error.message)
+  }, [])
+  const of = useCallback(<T,>(kind: string) => items.filter(i => i.kind === kind) as Item<T>[], [items])
+
+  const settingsItem = items.find(i => i.kind === 'settings')
+  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settingsItem?.data || {}) }), [settingsItem])
+  const saveSettings = useCallback(async (p: Partial<Settings>) => {
+    if (settingsItem) await update(settingsItem.id, p)
+    else await add('settings', { ...DEFAULT_SETTINGS, ...p })
+  }, [settingsItem, update, add])
+
+  return <C.Provider value={{ items, loading, of, add, update, remove, settings, saveSettings, error }}>{children}</C.Provider>
+}
