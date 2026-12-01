@@ -33,7 +33,7 @@ export default function Training() {
   return <div>
     <div className="head"><div><h1>Training</h1><div className="sub">{settings.raceName} · {fmtDay(parseKey(settings.raceDate))}</div></div>
       <button className="btn primary" onClick={() => setLogFor({})}>Log activity</button></div>
-    <div className="grid" style={{ marginBottom: 16 }}>
+    <div className="grid" style={{ marginBottom: 20 }}>
       <div className="hero" style={{ marginBottom: 0 }}><div className="row between" style={{ alignItems: 'flex-start' }}>
         <div><div className="n">{Math.max(0, daysLeft)}</div><div className="lbl">days to race{wNow ? ` · week ${wNow.index + 1} of ${wNow.total}` : ''}</div></div>
         {wNow && <div style={{ textAlign: 'right' }}><div className="tag">{wNow.phase}{wNow.recovery ? ' · recovery' : ''}</div><div className="lbl" style={{ fontSize: 13 }}>{PHASES.find(p => p[0] === wNow.phase)?.[1]}</div></div>}</div>
@@ -46,7 +46,7 @@ export default function Training() {
           <div className="meter" style={{ marginTop: 4 }}><div style={{ width: `${p ? Math.min(100, d / p * 100) : 0}%`, background: sportColor(sp) }} /></div></div> })}</div></div>
     </div>
 
-    <div className="card" style={{ marginBottom: 16 }}>
+    <div className="card" style={{ marginBottom: 20 }}>
       <div className="row between" style={{ marginBottom: 8 }}>
         <button className="icon-btn" style={{ width: 32 }} onClick={() => setWs(addDays(ws, -7))} aria-label="Previous week">{Icon.left}</button>
         <div style={{ textAlign: 'center' }}><b>{fmtDay(ws)} – {fmtDay(addDays(ws, 6))}</b><div className="tiny sub">{w ? `Week ${w.index + 1} · ${w.phase}${w.recovery ? ' · recovery' : ''} · ${fmtMin(planned.reduce((a, s) => a + s.minutes, 0))} planned` : 'Outside the plan'}</div></div>

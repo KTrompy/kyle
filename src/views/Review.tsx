@@ -53,7 +53,7 @@ export default function Review() {
   return <div>
     <div className="head"><div><h1>Weekly review</h1><div className="sub">{fmtDay(ws)} – {fmtDay(addDays(ws, 6))}</div></div>
       <div className="row"><button className="icon-btn" style={{ width: 32 }} onClick={() => setWs(addDays(ws, -7))}>{Icon.left}</button><button className="icon-btn" style={{ width: 32 }} onClick={() => setWs(addDays(ws, 7))} disabled={isCurrent}>{Icon.right}</button></div></div>
-    <div className="card" style={{ marginBottom: 16 }}><div className="stats">
+    <div className="card" style={{ marginBottom: 20 }}><div className="stats">
       <div className="stat"><span className="tiny sub">Sessions</span><b>{s.done}/{s.planned}</b></div>
       <div className="stat"><span className="tiny sub">Training time</span><b>{fmtMin(s.minutes)}</b></div>
       <div className="stat"><span className="tiny sub">Tasks done</span><b>{s.tasksDone}</b></div>

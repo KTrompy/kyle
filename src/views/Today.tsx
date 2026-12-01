@@ -61,8 +61,8 @@ export default function Today() {
     <div className="head"><div><div className="sub">{fmtDay(t0)}</div><h1>{greet()}, Kyle</h1></div>
       <div className="row wrap"><div className="seg"><button className={mode === 'day' ? 'on' : ''} onClick={() => setM('day')}>Day</button><button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>Week</button></div></div></div>
     <Hero />
-    <div style={{ marginBottom: 16 }}><HabitRow /></div>
-    {errors.length > 0 && <div className="chip warn" style={{ marginBottom: 12, whiteSpace: 'normal' }}>Calendar problem: {errors.join('; ')}</div>}
+    <div style={{ marginBottom: 24 }}><HabitRow /></div>
+    {errors.length > 0 && <div className="chip warn" style={{ marginBottom: 16, whiteSpace: 'normal' }}>Calendar problem: {errors.join('; ')}</div>}
 
     {mode === 'day' ? <div className="grid">
       <div className="stack">
