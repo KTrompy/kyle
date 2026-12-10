@@ -14,5 +14,12 @@
 <title>Kyle</title>
 <script>try{document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||localStorage.getItem('look2')||'night'}catch(e){document.documentElement.dataset.theme='night'}</script>
 </head>
-<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<style>html,body{background:#1e1e1f;color:#f2f2f4;margin:0;font-family:Inter,system-ui,sans-serif}#boot{display:none;position:fixed;inset:0;align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center;padding:24px}#boot button{background:#e5484d;color:#fff;border:0;border-radius:10px;padding:12px 20px;font:600 15px Inter,system-ui,sans-serif}</style>
+<body><div id="root"></div>
+<div id="boot"><div style="font-size:18px;font-weight:700">Kyle didn’t load properly</div><div style="color:#9a9aa2;font-size:14px;max-width:320px">This is usually an old saved copy of the app. Repairing clears it and reloads. Your data is safe.</div><button onclick="kyleRepair()">Repair and reload</button></div>
+<script>
+// Self-heal when the app shell fails to start (e.g. a stale service-worker copy): clear the cached app once, then offer a button.
+function kyleRepair(){var done=function(){location.reload()};try{Promise.all([navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister()}))}):0,window.caches?caches.keys().then(function(k){return Promise.all(k.map(function(x){return caches.delete(x)}))}):0]).then(done,done)}catch(e){done()}}
+setTimeout(function(){if(document.getElementById('root').childElementCount)return;var k='kyleRepaired';try{if(!sessionStorage.getItem(k)){sessionStorage.setItem(k,'1');kyleRepair();return}}catch(e){}document.getElementById('boot').style.display='flex'},7000);
+</script><script type="module" src="/src/main.tsx"></script></body>
 </html>

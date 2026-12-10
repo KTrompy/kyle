@@ -14,6 +14,6 @@ export default defineConfig({
         { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
       ]
     },
-    workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,png}'] }
+    workbox: { navigateFallback: '/index.html', globPatterns: ['**/*.{js,css,html,svg,png}'], cleanupOutdatedCaches: true, clientsClaim: true, skipWaiting: true }
   })]
 })
