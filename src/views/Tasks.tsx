@@ -44,10 +44,10 @@ export function QuickAdd({ defaultDue, project }: { defaultDue?: string; project
   </form>
 }
 
-export function TaskEditor({ t, onClose }: { t?: Item<Task>; onClose: () => void }) {
+export function TaskEditor({ t, onClose, due }: { t?: Item<Task>; onClose: () => void; due?: string }) {
   const { add, update, remove, of } = useStore()
   const projects = of<Project>('project').filter(p => !p.data.archived)
-  const [d, setD] = useState<Task>(t?.data || { title: '', priority: 2 })
+  const [d, setD] = useState<Task>(t?.data || { title: '', priority: 2, due })
   const save = async () => { if (!d.title.trim()) return; if (t) await update(t.id, d); else await add('task', d); onClose() }
   return <Modal title={t ? 'Edit task' : 'New task'} onClose={onClose}>
     <div className="form">

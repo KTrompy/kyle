@@ -4,6 +4,7 @@ import { supabase } from './supabase'
 import { StoreProvider, useStore } from './store'
 import { Icon } from './ui'
 import Today from './views/Today'
+import CalendarView from './views/Calendar'
 import Training from './views/Training'
 import Tasks from './views/Tasks'
 import Uni from './views/Uni'
@@ -11,6 +12,7 @@ import Review from './views/Review'
 import Settings from './views/Settings'
 
 const TABS = [
+  { id: 'calendar', label: 'Calendar', icon: Icon.cal, C: CalendarView },
   { id: 'today', label: 'Today', icon: Icon.today, C: Today },
   { id: 'training', label: 'Training', icon: Icon.train, C: Training },
   { id: 'tasks', label: 'Tasks', icon: Icon.tasks, C: Tasks },
@@ -21,14 +23,14 @@ const TABS = [
 
 function Shell() {
   const { loading, error } = useStore()
-  const [tab, setTab] = useState(() => location.hash.slice(1) || 'today')
-  useEffect(() => { const f = () => setTab(location.hash.slice(1) || 'today'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
+  const [tab, setTab] = useState(() => location.hash.slice(1) || 'calendar')
+  useEffect(() => { const f = () => setTab(location.hash.slice(1) || 'calendar'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const go = (id: string) => { location.hash = id; window.scrollTo(0, 0) }
   const T = TABS.find(t => t.id === tab) || TABS[0]
-  return <div className="app">
+  return <div className={'app' + (T.id === 'calendar' ? ' cal-dark' : '')}>
     <nav className="side"><div className="brand"><span className="logo">K</span>Kyle</div>
       {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
-    <main className="main">{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <T.C />}</main>
+    <main className="main" key={T.id === 'calendar' ? 'cal' : 'main'}>{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <T.C />}</main>
     <nav className="tabbar">{TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
   </div>
 }
