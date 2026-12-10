@@ -7,6 +7,7 @@ import Today from './views/Today'
 import CalendarView from './views/Calendar'
 import Training from './views/Training'
 import Uni from './views/Uni'
+import Projects from './views/Projects'
 import Review from './views/Review'
 import Settings from './views/Settings'
 
@@ -15,6 +16,7 @@ const TABS = [
   { id: 'today', label: 'Today', icon: Icon.today, C: Today },
   { id: 'training', label: 'Training', icon: Icon.train, C: Training },
   { id: 'uni', label: 'Uni', icon: Icon.uni, C: Uni },
+  { id: 'projects', label: 'Projects', icon: Icon.proj, C: Projects },
   { id: 'review', label: 'Review', icon: Icon.review, C: Review },
   { id: 'settings', label: 'Settings', icon: Icon.settings, C: Settings },
 ]

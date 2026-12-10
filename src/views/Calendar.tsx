@@ -5,10 +5,11 @@ import { Icon, Modal, useEvents, sportColor } from '../ui'
 import { sessionsFor, Session, SPORT_LABEL } from '../plan'
 import { Log, LogModal } from '../log'
 import { useUni, UniEditor, Form, Klass } from './Uni'
+import { Proj, Step, StepEditor } from './Projects'
 
 type View = 'day' | 'week' | 'month'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
-type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log>; clash?: boolean; klass?: Item<Klass>; uni?: Form; ext?: string }
+type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log>; clash?: boolean; klass?: Item<Klass>; uni?: Form; ext?: string; step?: { p: Item<Proj>; s: Step } }
 const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const sunday = (d: Date) => addDays(d, -d.getDay())
 const sameDay = (a: Date, b: Date) => key(a) === key(b)
@@ -20,7 +21,7 @@ function useCalEvents(from: Date, to: Date) {
   const { of, settings } = useStore()
   const { events } = useEvents(from, to)
   const { classesOn, clashesOn, course, assignments, exams } = useUni()
-  const logs = of<Log>('log'), mine = of<CalItem>('event')
+  const logs = of<Log>('log'), mine = of<CalItem>('event'), projs = of<Proj>('proj')
   return useMemo(() => {
     const out: Ev[] = []
     for (let d = new Date(from); d < to; d = addDays(d, 1)) {
@@ -34,11 +35,12 @@ function useCalEvents(from: Date, to: Date) {
       assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: true, start: d, end: addDays(d, 1), uni: { kind: 'assignment', item: a } }))
       exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) && !(e.data.title || '').startsWith(course(e.data.course)!.data.code) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + 2 * 3600e3) : addDays(d, 1), uni: { kind: 'exam', item: e } }) })
     }
+    projs.forEach(p => p.data.steps.forEach(s => { if (!s.due) return; const d = parseKey(s.due); if (+d >= +from && +d < +to) out.push({ id: p.id + s.id, cal: 'projects', title: s.text, sub: p.data.name, color: p.data.color, allDay: true, start: d, end: addDays(d, 1), done: !!s.done, step: { p, s } }) }))
     mine.forEach(it => { const s = new Date(it.data.start), e = new Date(it.data.end); if (+e > +from && +s < +to) out.push({ id: it.id, cal: 'events', title: it.data.title, sub: it.data.location, color: '#0a84ff', allDay: !!it.data.allDay, start: it.data.allDay ? new Date(s.getFullYear(), s.getMonth(), s.getDate()) : s, end: e, item: it }) })
     const hid = settings.hiddenEvents || []
     events.filter(e => !hid.includes(e.id)).forEach(e => out.push({ id: e.id, cal: 'ext:' + e.cal, title: e.title, sub: e.location, color: e.color, allDay: e.allDay, start: e.start, end: e.end, ext: e.cal }))
     return out
-  }, [events, logs, mine, assignments, exams, settings, +from, +to])
+  }, [events, logs, mine, projs, assignments, exams, settings, +from, +to])
 }
 
 // side-by-side layout for overlapping timed events
@@ -161,6 +163,7 @@ export default function CalendarView() {
     </Modal>}
     {open?.session && <SessionModal e={open} onClose={() => setOpen(null)} />}
     {open?.klass && <ClassModal e={open} onClose={() => setOpen(null)} onThisWeek={d => { setOpen(null); setDraft({ d, x: 0, y: 0 }) }} />}
+    {open?.step && <StepEditor p={open.step.p} step={open.step.s} onClose={() => setOpen(null)} />}
     {open?.uni && <UniEditor f={open.uni} onClose={() => setOpen(null)} />}
     {draft && <EventPopover init={draft.d} anchor={mobile || (!draft.x && !draft.y) ? null : { x: draft.x, y: draft.y }} onChange={d => setDraft(dr => dr && { ...dr, d })} onClose={() => setDraft(null)} />}
   </div>
