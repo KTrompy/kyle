@@ -31,8 +31,8 @@ export function Countdown() {
 
 export default function Today() {
   const { of, settings } = useStore()
-  const [mode, setMode] = useState<'day' | 'week'>(() => (localStorage.getItem('todayMode') as any) || 'day')
-  const setM = (m: 'day' | 'week') => { setMode(m); try { localStorage.setItem('todayMode', m) } catch { } }
+  const [mode, setMode] = useState<'day' | 'week'>('week')
+  const setM = (m: 'day' | 'week') => setMode(m)
   const [logFor, setLogFor] = useState<{ s?: Session; l?: Item<Log> } | null>(null)
   const [edit, setEdit] = useState<Item<Task> | null>(null)
   const t0 = today(), ws = startOfWeek(t0)
