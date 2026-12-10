@@ -35,14 +35,14 @@ export default function Today() {
   const [logFor, setLogFor] = useState<{ s?: Session; l?: Item<Log> } | null>(null)
   const t0 = today(), ws = startOfWeek(t0)
   const { events, errors } = useEvents(addDays(ws, -1), addDays(ws, 15))
-  const { classesOn, course, assignments, exams } = useUni()
+  const { classesOn, clashesOn, course, assignments, exams } = useUni()
   const logs = of<Log>('log')
   const logOf = (s: Session) => logs.find(l => l.data.sessionKey === s.key)
   const tk = key(t0)
 
   const agenda = (d: Date) => [
     ...eventsOn(events, d).map(e => ({ id: e.id, time: e.allDay ? 'All day' : `${fmtTime(e.start)}–${fmtTime(e.end)}`, sort: e.allDay ? '00' : fmtTime(e.start), title: e.title, sub: [e.location, e.cal].filter(Boolean).join(' · '), color: e.color })),
-    ...classesOn(d).map(c => { const co = course(c.data.course); return { id: c.id, time: `${c.data.start}–${c.data.end}`, sort: c.data.start, title: `${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: c.data.venue || '', color: co?.data.color || 'var(--faint)' } }),
+    ...(() => { const cl = clashesOn(d); return classesOn(d).map(c => { const co = course(c.data.course), x = cl.get(c.id); return { id: c.id, time: `${c.data.start}–${c.data.end}`, sort: c.data.start, title: `${x ? '⚠ ' : ''}${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: [x ? `Clashes with ${x.join(', ')}` : '', c.data.venue || ''].filter(Boolean).join(' · '), color: co?.data.color || 'var(--faint)' } }) })(),
   ].sort((a, b) => a.sort.localeCompare(b.sort))
 
   const dueSoon = [

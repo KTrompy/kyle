@@ -403,3 +403,12 @@ input[type=checkbox]:active{transform:scale(.85)}
 .session,.timeline .ev,.week .it{animation:fadein .25s ease both}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 input[type=checkbox]{padding:0!important;width:20px!important;height:20px!important;flex:none;box-shadow:none!important}
+
+/* clashes + plan card */
+.tev.clash{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.plan-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:28px}
+@media (max-width:760px){.plan-grid{grid-template-columns:1fr;gap:16px}}
+.plan-h{font-size:14px;font-weight:650;margin:14px 0 6px}.plan-h:first-child{margin-top:0}
+.plan-p{margin:0 0 6px;font-size:14px;color:var(--muted)}
+.plan-ul{margin:0 0 6px;padding-left:18px;font-size:14px;line-height:1.5}.plan-ul li{margin:2px 0}
+.plan-todo .li{align-items:flex-start}.plan-todo .li.done .t{text-decoration:line-through;color:var(--faint)}

@@ -6,6 +6,8 @@ import { Modal, Seg } from '../ui'
 export type Course = { code: string; name: string; color: string }
 // term: label like "Semester 1"; from/to: date keys the class runs between; slot+alt: pick one of several options (alt = not taken)
 export type Klass = { course: string; day: number; start: string; end: string; venue?: string; kind?: string; term?: string; from?: string; to?: string; slot?: string; alt?: boolean }
+export type Plan = { title: string; body: string; todos: { text: string; done?: boolean }[] }
+const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 export const inTerm = (c: Klass, dk: string) => (!c.from || dk >= c.from) && (!c.to || dk <= c.to)
 export type Assignment = { title: string; course?: string; due: string; done?: boolean; weight?: number }
 export type Exam = { course?: string; title?: string; date: string; time?: string; venue?: string }
@@ -17,7 +19,11 @@ export function useUni() {
   const courses = of<Course>('course'), classes = of<Klass>('class'), assignments = of<Assignment>('assignment'), exams = of<Exam>('exam'), grades = of<Grade>('grade')
   const course = (id?: string) => courses.find(c => c.id === id)
   const classesOn = (d: Date) => classes.filter(c => c.data.day === d.getDay() && !c.data.alt && inTerm(c.data, key(d))).sort((a, b) => a.data.start.localeCompare(b.data.start))
-  return { courses, classes, assignments, exams, grades, course, classesOn }
+  const label = (c: Item<Klass>) => { const co = course(c.data.course); return `${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind.toLowerCase() : ''}` }
+  // id -> labels of other classes that overlap it, among the classes that run on the given list
+  const clashMap = (list: Item<Klass>[]) => { const m = new Map<string, string[]>(); list.forEach(a => list.forEach(b => { if (a.id !== b.id && !a.data.alt && !b.data.alt && a.data.day === b.data.day && (a.data.term || '') === (b.data.term || '') && mins(a.data.start) < mins(b.data.end) && mins(b.data.start) < mins(a.data.end)) m.set(a.id, [...(m.get(a.id) || []), label(b)]) })); return m }
+  const clashesOn = (d: Date) => clashMap(classesOn(d))
+  return { courses, classes, assignments, exams, grades, course, classesOn, clashMap, clashesOn }
 }
 
 type Form = { kind: 'course' | 'class' | 'assignment' | 'exam' | 'grade'; item?: Item }
@@ -58,6 +64,38 @@ function Editor({ f, onClose }: { f: Form; onClose: () => void }) {
   </Modal>
 }
 
+function PlanEditor({ item, onClose }: { item?: Item<Plan>; onClose: () => void }) {
+  const { add, update, remove } = useStore()
+  const [title, setTitle] = useState(item?.data.title || '')
+  const [body, setBody] = useState(item?.data.body || '')
+  const [todos, setTodos] = useState((item?.data.todos || []).map(t => t.text).join('\n'))
+  const save = async () => {
+    const old = item?.data.todos || []
+    const data: Plan = { title: title || 'Plan', body, todos: todos.split('\n').map(t => t.trim()).filter(Boolean).map(text => ({ text, done: old.find(o => o.text === text)?.done })) }
+    if (item) await update(item.id, data); else await add('plan', data); onClose()
+  }
+  return <Modal title={item ? 'Edit plan' : 'New plan'} onClose={onClose}><div className="form">
+    <label className="f">Title<input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. 2027 plan" /></label>
+    <label className="f">Notes<textarea rows={10} value={body} onChange={e => setBody(e.target.value)} placeholder={'## Heading\n- bullet point'} /></label>
+    <label className="f">To-dos (one per line)<textarea rows={4} value={todos} onChange={e => setTodos(e.target.value)} /></label>
+    <div className="row between">{item ? <button className="btn ghost" onClick={async () => { await remove(item.id); onClose() }}>Delete</button> : <span />}<button className="btn primary" onClick={save}>Save</button></div>
+  </div></Modal>
+}
+
+function PlanCard({ p, onEdit }: { p: Item<Plan>; onEdit: () => void }) {
+  const { update } = useStore()
+  const blocks: JSX.Element[] = []; let ul: string[] = []
+  const flush = () => { if (ul.length) blocks.push(<ul key={blocks.length} className="plan-ul">{ul.map((l, i) => <li key={i}>{l}</li>)}</ul>); ul = [] }
+  p.data.body.split('\n').forEach(l => { const t = l.trim(); if (t.startsWith('- ') || t.startsWith('* ')) ul.push(t.slice(2)); else { flush(); if (t.startsWith('## ')) blocks.push(<h3 key={blocks.length} className="plan-h">{t.slice(3)}</h3>); else if (t) blocks.push(<p key={blocks.length} className="plan-p">{t}</p>) } }); flush()
+  const done = p.data.todos.filter(t => t.done).length
+  return <div className="card plan" style={{ gridColumn: '1/-1' }}>
+    <div className="row between"><h2>{p.data.title}</h2><button className="btn ghost sm" onClick={onEdit}>Edit</button></div>
+    <div className="plan-grid"><div>{blocks}</div>
+      {p.data.todos.length > 0 && <div className="plan-todo"><h3 className="plan-h">To do <span className="sub">{done}/{p.data.todos.length}</span></h3><div className="list">{p.data.todos.map((t, i) => <label className={'li' + (t.done ? ' done' : '')} key={i} style={{ cursor: 'pointer' }}>
+        <input type="checkbox" checked={!!t.done} onChange={() => update(p.id, { todos: p.data.todos.map((x, j) => j === i ? { ...x, done: !x.done } : x) })} /><div className="t">{t.text}</div></label>)}</div></div>}
+    </div></div>
+}
+
 export function courseAverage(gs: Item<Grade>[]) {
   if (!gs.length) return null
   const w = gs.every(g => g.data.weight) ? gs.map(g => g.data.weight!) : gs.map(() => 1)
@@ -67,7 +105,10 @@ export function courseAverage(gs: Item<Grade>[]) {
 
 export default function Uni() {
   const { update } = useStore()
-  const { courses, classes, assignments, exams, grades, course } = useUni()
+  const { courses, classes, assignments, exams, grades, course, clashMap } = useUni()
+  const { of } = useStore()
+  const plans = of<Plan>('plan')
+  const [planEdit, setPlanEdit] = useState<Item<Plan> | 'new' | null>(null)
   const [f, setF] = useState<Form | null>(null)
   const tk = key(today())
   const openA = assignments.filter(a => !a.data.done).sort((a, b) => a.data.due.localeCompare(b.data.due))
@@ -82,10 +123,12 @@ export default function Uni() {
   const takeSlot = (c: Item<Klass>) => classes.filter(o => o.data.slot === c.data.slot).forEach(o => upd(o.id, { alt: o.id !== c.id }))
   const range = (() => { const t = shown.find(c => c.data.from || c.data.to); return t ? `${t.data.from ? fmtDay(parseKey(t.data.from)) : '…'} to ${t.data.to ? fmtDay(parseKey(t.data.to)) : '…'}` : '' })()
   const days = [1, 2, 3, 4, 5, 6, 0].filter(d => d < 6 && d > 0 || shown.some(c => c.data.day === d))
+  const clash = clashMap(shown)
   return <div>
     <div className="head"><div><h1>Uni</h1><div className="sub">{openA.length} assignments open{upExams[0] ? ` · next exam in ${daysBetween(today(), parseKey(upExams[0].data.date))} days` : ''}</div></div>
-      <button className="btn" onClick={() => setF({ kind: 'course' })}>Add course</button></div>
+      <div className="row"><button className="btn ghost" onClick={() => setPlanEdit('new')}>Add plan</button><button className="btn" onClick={() => setF({ kind: 'course' })}>Add course</button></div></div>
     <div className="grid">
+      {plans.map(p => <PlanCard key={p.id} p={p} onEdit={() => setPlanEdit(p)} />)}
       <div className="card"><div className="row between"><h2>Assignments</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'assignment' })}>+ Add</button></div>
         <div className="list">{openA.map(a => <div className="li" key={a.id}>
           <input type="checkbox" checked={false} onChange={() => update(a.id, { done: true })} />
@@ -99,8 +142,8 @@ export default function Uni() {
         {terms.length > 1 && <div style={{ marginBottom: 10 }}><Seg value={term} options={terms.map(([t]) => [t, t || 'Other'] as [string, string])} onChange={setTerm} /></div>}
         <p className="tiny sub" style={{ marginTop: -4 }}>{range ? `Repeats weekly, ${range}. ` : 'Classes repeat weekly. '}Faded slots are alternatives you’re not taking: tap one to switch to it.</p>
         <div className="week" style={{ gridTemplateColumns: innerWidth > 900 ? `repeat(${days.length},1fr)` : undefined }}>{days.map(d => <div className="day" key={d} style={{ minHeight: 0 }}><div className="dh">{DOW[d]}</div>
-          {shown.filter(c => c.data.day === d).sort((a, b) => a.data.start.localeCompare(b.data.start)).map(c => { const co = course(c.data.course); return <div key={c.id} className="it" style={{ borderLeftColor: co?.data.color, cursor: 'pointer', opacity: c.data.alt ? .45 : 1, borderStyle: c.data.alt ? 'dashed' : undefined }} onClick={() => c.data.alt && c.data.slot ? takeSlot(c) : setF({ kind: 'class', item: c })}>
-            <b>{c.data.start}</b> {co?.data.code || co?.data.name}{c.data.kind ? ` ${c.data.kind}` : ''}{c.data.alt ? <div className="tiny sub">Alternative · tap to take this one</div> : c.data.venue ? <div className="tiny sub">{c.data.venue}</div> : null}</div> })}
+          {shown.filter(c => c.data.day === d).sort((a, b) => a.data.start.localeCompare(b.data.start)).map(c => { const co = course(c.data.course); return <div key={c.id} className="it" style={{ borderLeftColor: co?.data.color, cursor: 'pointer', opacity: c.data.alt ? .45 : 1, borderStyle: c.data.alt ? 'dashed' : undefined, boxShadow: clash.has(c.id) ? 'inset 0 0 0 1.5px var(--accent)' : undefined }} onClick={() => c.data.alt && c.data.slot ? takeSlot(c) : setF({ kind: 'class', item: c })}>
+            <b>{c.data.start}</b> {co?.data.code || co?.data.name}{c.data.kind ? ` ${c.data.kind}` : ''}{c.data.alt ? <div className="tiny sub">Alternative · tap to take this one</div> : c.data.venue ? <div className="tiny sub">{c.data.venue}</div> : null}{clash.has(c.id) && <div className="tiny" style={{ color: 'var(--accent)' }}>⚠ Clashes with {clash.get(c.id)!.join(', ')}</div>}</div> })}
         </div>)}</div></div>
       <div className="card"><div className="row between"><h2>Courses & grades</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'grade' })}>+ Grade</button></div>
         <div className="list">{courses.map(c => { const gs = grades.filter(g => g.data.course === c.id); const avg = courseAverage(gs); return <div key={c.id} className="li" style={{ alignItems: 'flex-start' }}>
@@ -113,5 +156,6 @@ export default function Uni() {
         {!assignments.some(a => a.data.done) && <div className="empty">Ticked-off assignments land here.</div>}</div></div>
     </div>
     {f && <Editor f={f} onClose={() => setF(null)} />}
+    {planEdit && <PlanEditor item={planEdit === 'new' ? undefined : planEdit} onClose={() => setPlanEdit(null)} />}
   </div>
 }

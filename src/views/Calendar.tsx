@@ -8,7 +8,7 @@ import { useUni } from './Uni'
 
 type View = 'day' | 'week' | 'month'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
-type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log> }
+type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log>; clash?: boolean }
 const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const sunday = (d: Date) => addDays(d, -d.getDay())
 const sameDay = (a: Date, b: Date) => key(a) === key(b)
@@ -19,7 +19,7 @@ const at = (d: Date, hhmm: string) => { const [h, m] = hhmm.split(':').map(Numbe
 function useCalEvents(from: Date, to: Date) {
   const { of, settings } = useStore()
   const { events } = useEvents(from, to)
-  const { classesOn, course, assignments, exams } = useUni()
+  const { classesOn, clashesOn, course, assignments, exams } = useUni()
   const logs = of<Log>('log'), mine = of<CalItem>('event')
   return useMemo(() => {
     const out: Ev[] = []
@@ -29,7 +29,8 @@ function useCalEvents(from: Date, to: Date) {
         const log = logs.find(l => l.data.sessionKey === s.key)
         out.push({ id: s.key, cal: 'training', title: s.title.replace(/:.*/, ''), sub: `${SPORT_LABEL[s.sport]} · ${s.minutes} min`, color: sportColor(s.sport), allDay: true, start: d, end: addDays(d, 1), done: !!log, session: s, log })
       })
-      classesOn(d).forEach(c => { const co = course(c.data.course); out.push({ id: c.id + dk, cal: 'classes', title: `${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: c.data.venue, color: co?.data.color || '#7c8ea6', allDay: false, start: at(d, c.data.start), end: at(d, c.data.end) }) })
+      const cl = clashesOn(d)
+      classesOn(d).forEach(c => { const co = course(c.data.course), x = cl.get(c.id); out.push({ id: c.id + dk, cal: 'classes', title: `${x ? '⚠ ' : ''}${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: x ? `Clashes with ${x.join(', ')}${c.data.venue ? ' · ' + c.data.venue : ''}` : c.data.venue, color: co?.data.color || '#7c8ea6', allDay: false, start: at(d, c.data.start), end: at(d, c.data.end), clash: !!x }) })
       assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: true, start: d, end: addDays(d, 1) }))
       exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + 2 * 3600e3) : addDays(d, 1) }) })
     }
@@ -140,7 +141,7 @@ export default function CalendarView() {
               return <div key={key(d)} className="col" onPointerUp={ev => tapSlot(ev, d)}>
                 {draft && !draft.d.allDay && !draft.item && sameDay(new Date(draft.d.start), d) && (() => { const s = new Date(draft.d.start), e = new Date(draft.d.end); return <div className="tev ghost" style={{ top: (s.getHours() + s.getMinutes() / 60) * HOUR, height: Math.max(20, (+e - +s) / 3600e3 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>{draft.d.title || 'New Event'}</b></div> })()}
                 {evs.map(({ e, col, cols }) => { const top = (e.start.getHours() + e.start.getMinutes() / 60) * HOUR, h = Math.max(HOUR / 2.4, (+e.end - +e.start) / 3600e3 * HOUR)
-                  return <button key={e.id} className="tev" style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onClick={ev => { ev.stopPropagation(); setOpen(e) }}>
+                  return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onClick={ev => { ev.stopPropagation(); setOpen(e) }}>
                     <b>{e.title}</b>{h > 34 && <span>{tm(e.start)}{e.sub ? ` · ${e.sub}` : ''}</span>}</button> })}
                 {isNow && <div className="nowline" style={{ top: (now.getHours() + now.getMinutes() / 60) * HOUR }}><i /></div>}
               </div>
