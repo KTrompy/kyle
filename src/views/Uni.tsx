@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useStore, Item } from '../store'
-import { DOW, key, today, relDay, parseKey, daysBetween } from '../dates'
-import { Modal } from '../ui'
+import { DOW, key, today, relDay, parseKey, daysBetween, fmtDay } from '../dates'
+import { Modal, Seg } from '../ui'
 
 export type Course = { code: string; name: string; color: string }
-export type Klass = { course: string; day: number; start: string; end: string; venue?: string; kind?: string }
+// term: label like "Semester 1"; from/to: date keys the class runs between; slot+alt: pick one of several options (alt = not taken)
+export type Klass = { course: string; day: number; start: string; end: string; venue?: string; kind?: string; term?: string; from?: string; to?: string; slot?: string; alt?: boolean }
+export const inTerm = (c: Klass, dk: string) => (!c.from || dk >= c.from) && (!c.to || dk <= c.to)
 export type Assignment = { title: string; course?: string; due: string; done?: boolean; weight?: number }
 export type Exam = { course?: string; title?: string; date: string; time?: string; venue?: string }
 export type Grade = { course: string; title: string; mark: number; outOf: number; weight?: number }
@@ -14,7 +16,7 @@ export function useUni() {
   const { of } = useStore()
   const courses = of<Course>('course'), classes = of<Klass>('class'), assignments = of<Assignment>('assignment'), exams = of<Exam>('exam'), grades = of<Grade>('grade')
   const course = (id?: string) => courses.find(c => c.id === id)
-  const classesOn = (d: Date) => classes.filter(c => c.data.day === d.getDay()).sort((a, b) => a.data.start.localeCompare(b.data.start))
+  const classesOn = (d: Date) => classes.filter(c => c.data.day === d.getDay() && !c.data.alt && inTerm(c.data, key(d))).sort((a, b) => a.data.start.localeCompare(b.data.start))
   return { courses, classes, assignments, exams, grades, course, classesOn }
 }
 
@@ -40,7 +42,9 @@ function Editor({ f, onClose }: { f: Form; onClose: () => void }) {
       {f.kind === 'course' && <div className="two"><label className="f">Code<input autoFocus value={d.code} onChange={e => set({ code: e.target.value })} placeholder="e.g. MAM1000W" /></label><label className="f">Name<input value={d.name} onChange={e => set({ name: e.target.value })} /></label></div>}
       {f.kind === 'class' && <>{CoursePick}<div className="two"><label className="f">Day<select value={d.day} onChange={e => set({ day: e.target.value })}>{[1, 2, 3, 4, 5, 6, 0].map(i => <option key={i} value={i}>{DOW[i]}</option>)}</select></label><label className="f">Type<input value={d.kind || ''} onChange={e => set({ kind: e.target.value })} placeholder="Lecture, tut, prac" /></label></div>
         <div className="two"><label className="f">Start<input type="time" value={d.start} onChange={e => set({ start: e.target.value })} /></label><label className="f">End<input type="time" value={d.end} onChange={e => set({ end: e.target.value })} /></label></div>
-        <label className="f">Venue<input value={d.venue || ''} onChange={e => set({ venue: e.target.value })} /></label></>}
+        <label className="f">Venue<input value={d.venue || ''} onChange={e => set({ venue: e.target.value })} /></label>
+        <label className="f">Term<input value={d.term || ''} onChange={e => set({ term: e.target.value || undefined })} placeholder="e.g. Semester 1 (optional)" /></label>
+        <div className="two"><label className="f">Runs from<input type="date" value={d.from || ''} onChange={e => set({ from: e.target.value || undefined })} /></label><label className="f">Until<input type="date" value={d.to || ''} onChange={e => set({ to: e.target.value || undefined })} /></label></div></>}
       {f.kind === 'assignment' && <><label className="f">Title<input autoFocus value={d.title} onChange={e => set({ title: e.target.value })} /></label>{CoursePick}
         <div className="two"><label className="f">Due<input type="date" value={d.due} onChange={e => set({ due: e.target.value })} /></label><label className="f">Weight (%)<input inputMode="decimal" value={d.weight ?? ''} onChange={e => set({ weight: e.target.value })} /></label></div></>}
       {f.kind === 'exam' && <>{CoursePick}<label className="f">Title<input value={d.title || ''} onChange={e => set({ title: e.target.value })} placeholder="e.g. Final exam, Test 2" /></label>
@@ -69,7 +73,15 @@ export default function Uni() {
   const openA = assignments.filter(a => !a.data.done).sort((a, b) => a.data.due.localeCompare(b.data.due))
   const upExams = exams.filter(e => e.data.date >= tk).sort((a, b) => a.data.date.localeCompare(b.data.date))
   const Tag = ({ id }: { id?: string }) => { const c = course(id); return c ? <span className="row tiny sub" style={{ gap: 4 }}><span className="dot" style={{ background: c.data.color }} />{c.data.code || c.data.name}</span> : null }
-  const days = [1, 2, 3, 4, 5, 6, 0].filter(d => d < 6 && d > 0 || classes.some(c => c.data.day === d))
+  const terms = [...new Map(classes.map(c => [c.data.term || '', c.data.from || ''])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const current = terms.find(([t]) => classes.some(c => (c.data.term || '') === t && (!c.data.to || c.data.to >= tk)))?.[0] ?? terms[0]?.[0] ?? ''
+  const [termSel, setTerm] = useState<string | null>(null)
+  const term = termSel ?? current
+  const shown = classes.filter(c => terms.length < 2 || (c.data.term || '') === term)
+  const { update: upd } = useStore()
+  const takeSlot = (c: Item<Klass>) => classes.filter(o => o.data.slot === c.data.slot).forEach(o => upd(o.id, { alt: o.id !== c.id }))
+  const range = (() => { const t = shown.find(c => c.data.from || c.data.to); return t ? `${t.data.from ? fmtDay(parseKey(t.data.from)) : '…'} to ${t.data.to ? fmtDay(parseKey(t.data.to)) : '…'}` : '' })()
+  const days = [1, 2, 3, 4, 5, 6, 0].filter(d => d < 6 && d > 0 || shown.some(c => c.data.day === d))
   return <div>
     <div className="head"><div><h1>Uni</h1><div className="sub">{openA.length} assignments open{upExams[0] ? ` · next exam in ${daysBetween(today(), parseKey(upExams[0].data.date))} days` : ''}</div></div>
       <button className="btn" onClick={() => setF({ kind: 'course' })}>Add course</button></div>
@@ -84,10 +96,11 @@ export default function Uni() {
           <div className="t">{e.data.title || 'Exam'} <Tag id={e.data.course} /><div className="tiny sub">{relDay(e.data.date)}{e.data.time ? ` · ${e.data.time}` : ''}{e.data.venue ? ` · ${e.data.venue}` : ''}</div></div>
           <span className="chip">{daysBetween(today(), parseKey(e.data.date))}d</span></div>)}{!upExams.length && <div className="empty">No exams scheduled.</div>}</div></div>
       <div className="card" style={{ gridColumn: '1/-1' }}><div className="row between"><h2>Weekly timetable</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'class' })}>+ Add class</button></div>
-        <p className="tiny sub" style={{ marginTop: -4 }}>Classes repeat weekly. If your uni gives you an iCal timetable link, add it in Settings and it shows on your Today view automatically.</p>
+        {terms.length > 1 && <div style={{ marginBottom: 10 }}><Seg value={term} options={terms.map(([t]) => [t, t || 'Other'] as [string, string])} onChange={setTerm} /></div>}
+        <p className="tiny sub" style={{ marginTop: -4 }}>{range ? `Repeats weekly, ${range}. ` : 'Classes repeat weekly. '}Faded slots are alternatives you’re not taking: tap one to switch to it.</p>
         <div className="week" style={{ gridTemplateColumns: innerWidth > 900 ? `repeat(${days.length},1fr)` : undefined }}>{days.map(d => <div className="day" key={d} style={{ minHeight: 0 }}><div className="dh">{DOW[d]}</div>
-          {classes.filter(c => c.data.day === d).sort((a, b) => a.data.start.localeCompare(b.data.start)).map(c => { const co = course(c.data.course); return <div key={c.id} className="it" style={{ borderLeftColor: co?.data.color, cursor: 'pointer' }} onClick={() => setF({ kind: 'class', item: c })}>
-            <b>{c.data.start}</b> {co?.data.code || co?.data.name}{c.data.kind ? ` ${c.data.kind}` : ''}{c.data.venue ? <div className="tiny sub">{c.data.venue}</div> : null}</div> })}
+          {shown.filter(c => c.data.day === d).sort((a, b) => a.data.start.localeCompare(b.data.start)).map(c => { const co = course(c.data.course); return <div key={c.id} className="it" style={{ borderLeftColor: co?.data.color, cursor: 'pointer', opacity: c.data.alt ? .45 : 1, borderStyle: c.data.alt ? 'dashed' : undefined }} onClick={() => c.data.alt && c.data.slot ? takeSlot(c) : setF({ kind: 'class', item: c })}>
+            <b>{c.data.start}</b> {co?.data.code || co?.data.name}{c.data.kind ? ` ${c.data.kind}` : ''}{c.data.alt ? <div className="tiny sub">Alternative · tap to take this one</div> : c.data.venue ? <div className="tiny sub">{c.data.venue}</div> : null}</div> })}
         </div>)}</div></div>
       <div className="card"><div className="row between"><h2>Courses & grades</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'grade' })}>+ Grade</button></div>
         <div className="list">{courses.map(c => { const gs = grades.filter(g => g.data.course === c.id); const avg = courseAverage(gs); return <div key={c.id} className="li" style={{ alignItems: 'flex-start' }}>
