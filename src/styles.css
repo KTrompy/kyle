@@ -325,3 +325,10 @@ form.row{gap:10px}
 @media (max-width:760px){.pop{border-radius:16px 16px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom));animation:sheetup .3s cubic-bezier(.25,1,.4,1) both}
   @keyframes sheetup{from{transform:translateY(100%)}to{transform:none}}
   .pop-bg.closing .pop{animation:sheetdown .16s ease forwards}@keyframes sheetdown{to{transform:translateY(100%)}}}
+/* align header, all-day row and hour grid */
+.cal-dh,.cal-allday,.cal-hours{grid-template-columns:64px repeat(var(--n),minmax(0,1fr))}
+.cal-dh,.cal-allday{overflow-y:hidden;scrollbar-gutter:stable}
+.cal-body{scrollbar-gutter:stable}
+.cal-dh .dh{min-width:0;overflow:hidden;border-left:1px solid transparent}
+.cal-month{grid-template-columns:repeat(7,minmax(0,1fr))}
+@media (max-width:760px){.cal-dh,.cal-allday,.cal-hours{grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}}
