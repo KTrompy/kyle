@@ -4,10 +4,9 @@ import { addDays, DOW, fmtDay, fmtMin, key, parseKey, startOfWeek, today } from 
 import { weekSessions, weekInfo } from '../plan'
 import { Log } from '../log'
 import { useHabits, Icon } from '../ui'
-import { Task } from './Tasks'
 import { useUni } from './Uni'
 
-export function weekStats(ws: Date, ctx: { settings: any; logs: any[]; tasks: any[]; isDone: (n: string, d: string) => boolean; habits: string[] }) {
+export function weekStats(ws: Date, ctx: { settings: any; logs: any[]; isDone: (n: string, d: string) => boolean; habits: string[] }) {
   const days = weekSessions(ws, ctx.settings)
   const keys = days.map(d => key(d.date))
   const planned = days.flatMap(d => d.sessions).filter(s => s.sport !== 'rest' && s.sport !== 'race')
@@ -17,7 +16,7 @@ export function weekStats(ws: Date, ctx: { settings: any; logs: any[]; tasks: an
   const habit = ctx.habits.map(h => ({ name: h, n: upTo.filter(k => ctx.isDone(h, k)).length, of: upTo.length }))
   return {
     planned: planned.length, done: doneS.length, minutes: wl.reduce((a, l) => a + l.data.minutes, 0), plannedMin: planned.reduce((a, s) => a + s.minutes, 0),
-    habit, tasksDone: ctx.tasks.filter(t => t.data.done && t.data.doneAt && keys.includes(t.data.doneAt)).length,
+    habit,
     missed: planned.filter(s => s.date < key(today()) && !ctx.logs.some(l => l.data.sessionKey === s.key)),
     rpeHigh: wl.filter(l => (l.data.rpe || 0) >= 9).length,
   }
@@ -27,9 +26,9 @@ export default function Review() {
   const { of, settings } = useStore()
   const { habits, isDone, streak, best } = useHabits()
   const { assignments, exams } = useUni()
-  const logs = of<Log>('log'), tasks = of<Task>('task')
+  const logs = of<Log>('log')
   const [ws, setWs] = useState(startOfWeek(today()))
-  const ctx = { settings, logs, tasks, isDone, habits }
+  const ctx = { settings, logs, isDone, habits }
   const s = weekStats(ws, ctx)
   const hist = Array.from({ length: 8 }, (_, i) => addDays(startOfWeek(today()), -7 * (7 - i))).map(w => ({ w, ...weekStats(w, ctx) }))
   const maxMin = Math.max(60, ...hist.map(h => Math.max(h.minutes, h.plannedMin)))
@@ -56,7 +55,6 @@ export default function Review() {
     <div className="card" style={{ marginBottom: 20 }}><div className="stats">
       <div className="stat"><span className="tiny sub">Sessions</span><b>{s.done}/{s.planned}</b></div>
       <div className="stat"><span className="tiny sub">Training time</span><b>{fmtMin(s.minutes)}</b></div>
-      <div className="stat"><span className="tiny sub">Tasks done</span><b>{s.tasksDone}</b></div>
       {s.habit.map(h => <div className="stat" key={h.name}><span className="tiny sub">{h.name}</span><b>{h.n}/{h.of}</b></div>)}
     </div></div>
     <div className="grid">

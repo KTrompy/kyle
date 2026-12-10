@@ -6,7 +6,6 @@ import { Icon } from './ui'
 import Today from './views/Today'
 import CalendarView from './views/Calendar'
 import Training from './views/Training'
-import Tasks from './views/Tasks'
 import Uni from './views/Uni'
 import Review from './views/Review'
 import Settings from './views/Settings'
@@ -15,7 +14,6 @@ const TABS = [
   { id: 'calendar', label: 'Calendar', icon: Icon.cal, C: CalendarView },
   { id: 'today', label: 'Today', icon: Icon.today, C: Today },
   { id: 'training', label: 'Training', icon: Icon.train, C: Training },
-  { id: 'tasks', label: 'Tasks', icon: Icon.tasks, C: Tasks },
   { id: 'uni', label: 'Uni', icon: Icon.uni, C: Uni },
   { id: 'review', label: 'Review', icon: Icon.review, C: Review },
   { id: 'settings', label: 'Settings', icon: Icon.settings, C: Settings },
@@ -47,7 +45,7 @@ function Auth() {
     else if (mode === 'up' && !r.data.session) setMsg('Account created. Check your email to confirm, then sign in here.')
   }
   return <div className="auth"><div className="brand" style={{ padding: 0, marginBottom: 6 }}><span className="logo">K</span>Kyle</div>
-    <p className="sub" style={{ marginTop: 0 }}>Training, uni, tasks and habits in one place.</p>
+    <p className="sub" style={{ marginTop: 0 }}>Training, uni and habits in one place.</p>
     <form className="card form" onSubmit={submit}>
       <label className="f">Email<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
       <label className="f">Password<input type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} value={pw} onChange={e => setPw(e.target.value)} required /></label>

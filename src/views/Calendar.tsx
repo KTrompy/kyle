@@ -4,12 +4,11 @@ import { addDays, key, MON, parseKey, today } from '../dates'
 import { Icon, Modal, useEvents, sportColor } from '../ui'
 import { sessionsFor, Session, SPORT_LABEL } from '../plan'
 import { Log, LogModal } from '../log'
-import { Task, TaskEditor } from './Tasks'
 import { useUni } from './Uni'
 
 type View = 'day' | 'week' | 'month'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
-type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; task?: Item<Task>; log?: Item<Log> }
+type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log> }
 const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const sunday = (d: Date) => addDays(d, -d.getDay())
 const sameDay = (a: Date, b: Date) => key(a) === key(b)
@@ -21,7 +20,7 @@ function useCalEvents(from: Date, to: Date) {
   const { of, settings } = useStore()
   const { events } = useEvents(from, to)
   const { classesOn, course, assignments, exams } = useUni()
-  const logs = of<Log>('log'), tasks = of<Task>('task'), mine = of<CalItem>('event')
+  const logs = of<Log>('log'), mine = of<CalItem>('event')
   return useMemo(() => {
     const out: Ev[] = []
     for (let d = new Date(from); d < to; d = addDays(d, 1)) {
@@ -33,12 +32,11 @@ function useCalEvents(from: Date, to: Date) {
       classesOn(d).forEach(c => { const co = course(c.data.course); out.push({ id: c.id + dk, cal: 'classes', title: `${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: c.data.venue, color: co?.data.color || '#7c8ea6', allDay: false, start: at(d, c.data.start), end: at(d, c.data.end) }) })
       assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: true, start: d, end: addDays(d, 1) }))
       exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + 2 * 3600e3) : addDays(d, 1) }) })
-      tasks.filter(t => t.data.due === dk).forEach(t => out.push({ id: t.id, cal: 'tasks', title: t.data.title, color: '#9a9aa2', allDay: true, start: d, end: addDays(d, 1), done: !!t.data.done, task: t }))
     }
     mine.forEach(it => { const s = new Date(it.data.start), e = new Date(it.data.end); if (+e > +from && +s < +to) out.push({ id: it.id, cal: 'events', title: it.data.title, sub: it.data.location, color: '#0a84ff', allDay: !!it.data.allDay, start: it.data.allDay ? new Date(s.getFullYear(), s.getMonth(), s.getDate()) : s, end: e, item: it }) })
     events.forEach(e => out.push({ id: e.id, cal: 'ext:' + e.cal, title: e.title, sub: e.location, color: e.color, allDay: e.allDay, start: e.start, end: e.end }))
     return out
-  }, [events, logs, tasks, mine, assignments, exams, settings, +from, +to])
+  }, [events, logs, mine, assignments, exams, settings, +from, +to])
 }
 
 // side-by-side layout for overlapping timed events
@@ -61,7 +59,6 @@ export default function CalendarView() {
   const [anchor, setAnchor] = useState(today())
   const [dir, setDir] = useState(0)
   const [open, setOpen] = useState<Ev | null>(null)
-  const [newDue, setNewDue] = useState<string | null>(null)
   const [draft, setDraft] = useState<{ item?: Item<CalItem>; d: CalItem; x: number; y: number } | null>(null)
   const lastTap = useRef<{ t: number; k: string }>({ t: 0, k: '' })
   const toLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -114,7 +111,7 @@ export default function CalendarView() {
           <button onClick={() => go(-1)} aria-label="Previous">{Icon.left}</button>
           <button className="today" onClick={goToday}>Today</button>
           <button onClick={() => go(1)} aria-label="Next">{Icon.right}</button>
-          <button onClick={() => setNewDue(key(view === 'month' ? today() : anchor))} aria-label="New task" className="plus">{Icon.plus}</button>
+          <button onClick={e => { const r = e.currentTarget.getBoundingClientRect(); const d = view === 'month' ? today() : anchor; startDraft(d, sameDay(d, new Date()) ? Math.min(22, new Date().getHours() + 1) : 9, r.left - 300, r.bottom + 8) }} aria-label="New event" className="plus">{Icon.plus}</button>
         </div>
       </header>
 
@@ -154,17 +151,12 @@ export default function CalendarView() {
     </section>
 
     {open && open.item && <EventPopover key={open.id} item={open.item} init={open.item.data} anchor={null} onClose={() => setOpen(null)} />}
-    {open && !open.item && !open.session && !open.task && <Modal title={open.title} onClose={() => setOpen(null)}>
+    {open && !open.item && !open.session && <Modal title={open.title} onClose={() => setOpen(null)}>
       <div className="row" style={{ gap: 8, marginBottom: 8 }}><span className="dot" style={{ background: open.color }} /><span className="sub small">{open.allDay ? `${DOW3[open.start.getDay()]} ${open.start.getDate()} ${MON[open.start.getMonth()]} · all day` : `${DOW3[open.start.getDay()]} ${open.start.getDate()} ${MON[open.start.getMonth()]} · ${tm(open.start)} – ${tm(open.end)}`}</span></div>
       {open.sub && <p className="small" style={{ margin: 0 }}>{open.sub}</p>}
     </Modal>}
     {open?.session && <LogModal session={open.session} existing={open.log} onClose={() => setOpen(null)} />}
-    {open?.task && <Modal title={open.task.data.title} onClose={() => setOpen(null)}>
-      <div className="row between"><span className="sub small">Due {DOW3[open.start.getDay()]} {open.start.getDate()} {MON[open.start.getMonth()]}</span>
-        <button className="btn primary" onClick={() => { update(open.task!.id, { done: !open.task!.data.done, doneAt: open.task!.data.done ? undefined : key(today()) }); setOpen(null) }}>{open.task.data.done ? 'Mark not done' : 'Mark done'}</button></div>
-    </Modal>}
     {draft && <EventPopover init={draft.d} anchor={mobile ? null : { x: draft.x, y: draft.y }} onChange={d => setDraft(dr => dr && { ...dr, d })} onClose={() => setDraft(null)} />}
-    {newDue && <TaskEditor due={newDue} onClose={() => setNewDue(null)} />}
   </div>
 }
 
