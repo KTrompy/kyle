@@ -56,7 +56,7 @@ function layout(evs: Ev[]) {
 }
 
 export default function CalendarView() {
-  const { settings, saveSettings, update } = useStore()
+  const { update } = useStore()
   const [view, setView] = useState<View>('week')
   const [anchor, setAnchor] = useState(today())
   const [dir, setDir] = useState(0)
@@ -85,7 +85,7 @@ export default function CalendarView() {
   const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
   const gridStart = sunday(monthStart)
   const from = view === 'month' ? gridStart : days[0], to = view === 'month' ? addDays(gridStart, 42) : addDays(days[days.length - 1], 1)
-  const hidden = new Set(settings.calHidden || [])
+  const hidden = new Set<string>()
   const all = useCalEvents(from, to).filter(e => !hidden.has(e.cal))
 
   const go = (n: number) => { setDir(n); setAnchor(a => view === 'day' ? addDays(a, n) : view === 'week' ? addDays(a, 7 * n) : new Date(a.getFullYear(), a.getMonth() + n, 1)) }
@@ -98,19 +98,12 @@ export default function CalendarView() {
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = Math.max(0, (days.some(d => sameDay(d, now)) ? now.getHours() - 1.5 : 6.5) * HOUR) }, [view])
 
   const title = view === 'day' ? <><b>{anchor.getDate()} {MON[anchor.getMonth()]}</b> <span>{anchor.getFullYear()}</span></> : <><b>{['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(view === 'month' ? monthStart : days[3] || anchor).getMonth()]}</b> <span>{(view === 'month' ? monthStart : days[3] || anchor).getFullYear()}</span></>
-  const cals = [{ id: 'events', name: 'Events', color: '#0a84ff' }, { id: 'training', name: 'Training', color: '#ff6b4a' }, { id: 'classes', name: 'Classes', color: '#4cc9f0' }, { id: 'uni', name: 'Deadlines & exams', color: '#ffb703' }, { id: 'tasks', name: 'Tasks', color: '#9a9aa2' }, ...settings.calendars.map(c => ({ id: 'ext:' + c.name, name: c.name, color: c.color }))]
-  const toggle = (id: string) => saveSettings({ calHidden: hidden.has(id) ? [...hidden].filter(x => x !== id) : [...hidden, id] })
   const animKey = `${view}-${key(view === 'month' ? monthStart : days[0])}`
   const anim = dir > 0 ? 'cal-in-r' : dir < 0 ? 'cal-in-l' : 'cal-in-f'
 
   const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '')} style={{ ['--c' as any]: e.color }} onClick={ev => { ev.stopPropagation(); setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
 
   return <div className="cal">
-    <aside className="cal-side">
-      <div className="row between" style={{ marginBottom: 10 }}><h3>Calendars</h3></div>
-      {cals.map(c => <label key={c.id} className={'cal-tog' + (hidden.has(c.id) ? '' : ' on')}>
-        <input type="checkbox" checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} style={{ ['--c' as any]: c.color }} /><span>{c.name}</span></label>)}
-    </aside>
     <section className="cal-main">
       <header className="cal-head">
         <div className="cal-title">{title}</div>
