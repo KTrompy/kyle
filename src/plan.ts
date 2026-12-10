@@ -3,7 +3,7 @@ import type { Settings } from './store'
 
 export type Sport = 'swim' | 'bike' | 'run' | 'gym' | 'brick' | 'rest' | 'race'
 export type Exercise = { name: string; sets: number; reps: string }
-export type Session = { key: string; date: string; sport: Sport; title: string; minutes: number; detail: string; exercises?: Exercise[] }
+export type Session = { key: string; date: string; sport: Sport; title: string; minutes: number; detail: string; exercises?: Exercise[]; edited?: boolean }
 export type Phase = 'Base' | 'Build 1' | 'Build 2' | 'Peak' | 'Taper' | 'Race week'
 export type WeekInfo = { index: number; weeksOut: number; phase: Phase; recovery: boolean; start: Date; total: number }
 
@@ -77,7 +77,18 @@ const GYM_B: Exercise[] = [{ name: 'Pull-ups', sets: 3, reps: '6–8' }, { name:
 const fam = (p: Phase) => p === 'Base' ? 'Base' : p.startsWith('Build') ? 'Build' : 'Peak'
 const qk = (p: Phase) => (p === 'Taper' ? 'Peak' : p) as 'Base' | 'Build 1' | 'Build 2' | 'Peak'
 
+// the plan as generated, then with Kyle's own moves/edits applied
 export function sessionsFor(date: Date, s: Settings): Session[] {
+  const moves = s.moves || {}, dk = key(date)
+  const edit = (x: Session): Session => { const o = moves[x.key]; return o ? { ...x, date: o.date || x.date, title: o.title || x.title, minutes: o.minutes ?? x.minutes, detail: o.detail ?? x.detail, edited: true } : x }
+  const own = baseSessions(date, s).filter(x => { const o = moves[x.key]; return !o || (!o.skip && (!o.date || o.date === dk)) }).map(edit)
+  const moved = Object.entries(moves).filter(([k, o]) => o.date === dk && !o.skip && k.slice(0, 10) !== dk)
+    .flatMap(([k]) => baseSessions(parseKey(k.slice(0, 10)), s).filter(x => x.key === k).map(edit))
+  const all = [...own, ...moved]
+  return all.length > 1 ? all.filter(x => x.sport !== 'rest') : all
+}
+
+export function baseSessions(date: Date, s: Settings): Session[] {
   const w = weekInfo(date, s); if (!w) return []
   const dk = key(date)
   // template day index Mon=0..Sun=6, swapping the chosen rest day with Monday

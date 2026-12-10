@@ -4,11 +4,11 @@ import { addDays, key, MON, parseKey, today } from '../dates'
 import { Icon, Modal, useEvents, sportColor } from '../ui'
 import { sessionsFor, Session, SPORT_LABEL } from '../plan'
 import { Log, LogModal } from '../log'
-import { useUni } from './Uni'
+import { useUni, UniEditor, Form, Klass } from './Uni'
 
 type View = 'day' | 'week' | 'month'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
-type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log>; clash?: boolean }
+type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log>; clash?: boolean; klass?: Item<Klass>; uni?: Form; ext?: string }
 const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const sunday = (d: Date) => addDays(d, -d.getDay())
 const sameDay = (a: Date, b: Date) => key(a) === key(b)
@@ -30,12 +30,13 @@ function useCalEvents(from: Date, to: Date) {
         out.push({ id: s.key, cal: 'training', title: s.title.replace(/:.*/, ''), sub: `${SPORT_LABEL[s.sport]} · ${s.minutes} min`, color: sportColor(s.sport), allDay: true, start: d, end: addDays(d, 1), done: !!log, session: s, log })
       })
       const cl = clashesOn(d)
-      classesOn(d).forEach(c => { const co = course(c.data.course), x = cl.get(c.id); out.push({ id: c.id + dk, cal: 'classes', title: `${x ? '⚠ ' : ''}${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: x ? `Clashes with ${x.join(', ')}${c.data.venue ? ' · ' + c.data.venue : ''}` : c.data.venue, color: co?.data.color || '#7c8ea6', allDay: false, start: at(d, c.data.start), end: at(d, c.data.end), clash: !!x }) })
-      assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: true, start: d, end: addDays(d, 1) }))
-      exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + 2 * 3600e3) : addDays(d, 1) }) })
+      classesOn(d).forEach(c => { const co = course(c.data.course), x = cl.get(c.id); out.push({ id: c.id + dk, cal: 'classes', title: `${x ? '⚠ ' : ''}${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: x ? `Clashes with ${x.join(', ')}${c.data.venue ? ' · ' + c.data.venue : ''}` : c.data.venue, color: co?.data.color || '#7c8ea6', allDay: false, start: at(d, c.data.start), end: at(d, c.data.end), clash: !!x, klass: c }) })
+      assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: true, start: d, end: addDays(d, 1), uni: { kind: 'assignment', item: a } }))
+      exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) && !(e.data.title || '').startsWith(course(e.data.course)!.data.code) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + 2 * 3600e3) : addDays(d, 1), uni: { kind: 'exam', item: e } }) })
     }
     mine.forEach(it => { const s = new Date(it.data.start), e = new Date(it.data.end); if (+e > +from && +s < +to) out.push({ id: it.id, cal: 'events', title: it.data.title, sub: it.data.location, color: '#0a84ff', allDay: !!it.data.allDay, start: it.data.allDay ? new Date(s.getFullYear(), s.getMonth(), s.getDate()) : s, end: e, item: it }) })
-    events.forEach(e => out.push({ id: e.id, cal: 'ext:' + e.cal, title: e.title, sub: e.location, color: e.color, allDay: e.allDay, start: e.start, end: e.end }))
+    const hid = settings.hiddenEvents || []
+    events.filter(e => !hid.includes(e.id)).forEach(e => out.push({ id: e.id, cal: 'ext:' + e.cal, title: e.title, sub: e.location, color: e.color, allDay: e.allDay, start: e.start, end: e.end, ext: e.cal }))
     return out
   }, [events, logs, mine, assignments, exams, settings, +from, +to])
 }
@@ -55,7 +56,7 @@ function layout(evs: Ev[]) {
 }
 
 export default function CalendarView() {
-  const { update } = useStore()
+  const { settings, saveSettings } = useStore()
   const [view, setView] = useState<View>('week')
   const [anchor, setAnchor] = useState(today())
   const [dir, setDir] = useState(0)
@@ -152,12 +153,16 @@ export default function CalendarView() {
     </section>
 
     {open && open.item && <EventPopover key={open.id} item={open.item} init={open.item.data} anchor={null} onClose={() => setOpen(null)} />}
-    {open && !open.item && !open.session && <Modal title={open.title} onClose={() => setOpen(null)}>
-      <div className="row" style={{ gap: 8, marginBottom: 8 }}><span className="dot" style={{ background: open.color }} /><span className="sub small">{open.allDay ? `${DOW3[open.start.getDay()]} ${open.start.getDate()} ${MON[open.start.getMonth()]} · all day` : `${DOW3[open.start.getDay()]} ${open.start.getDate()} ${MON[open.start.getMonth()]} · ${tm(open.start)} – ${tm(open.end)}`}</span></div>
-      {open.sub && <p className="small" style={{ margin: 0 }}>{open.sub}</p>}
+    {open && open.ext !== undefined && <Modal title={open.title} onClose={() => setOpen(null)}>
+      <When e={open} />
+      {open.sub && <p className="small" style={{ margin: '0 0 10px' }}>{open.sub}</p>}
+      <p className="tiny sub" style={{ margin: '0 0 14px' }}>This comes from your synced calendar{open.ext ? ` “${open.ext}”` : ''}, so change it there (e.g. Google Calendar) and it updates here. You can hide it from this app.</p>
+      <div className="row between"><span /><button className="btn" onClick={() => { saveSettings({ hiddenEvents: [...(settings.hiddenEvents || []), open.id] }); setOpen(null) }}>Hide here</button></div>
     </Modal>}
-    {open?.session && <LogModal session={open.session} existing={open.log} onClose={() => setOpen(null)} />}
-    {draft && <EventPopover init={draft.d} anchor={mobile ? null : { x: draft.x, y: draft.y }} onChange={d => setDraft(dr => dr && { ...dr, d })} onClose={() => setDraft(null)} />}
+    {open?.session && <SessionModal e={open} onClose={() => setOpen(null)} />}
+    {open?.klass && <ClassModal e={open} onClose={() => setOpen(null)} onThisWeek={d => { setOpen(null); setDraft({ d, x: 0, y: 0 }) }} />}
+    {open?.uni && <UniEditor f={open.uni} onClose={() => setOpen(null)} />}
+    {draft && <EventPopover init={draft.d} anchor={mobile || (!draft.x && !draft.y) ? null : { x: draft.x, y: draft.y }} onChange={d => setDraft(dr => dr && { ...dr, d })} onClose={() => setDraft(null)} />}
   </div>
 }
 
@@ -189,3 +194,49 @@ function EventPopover({ item, init, anchor, onClose, onChange }: { item?: Item<C
   </div>
 }
 export { parseKey }
+
+const toLoc = (d: Date) => `${key(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+function When({ e }: { e: Ev }) {
+  const day = `${DOW3[e.start.getDay()]} ${e.start.getDate()} ${MON[e.start.getMonth()]}`
+  return <div className="row" style={{ gap: 8, marginBottom: 10 }}><span className="dot" style={{ background: e.color }} /><span className="sub small">{e.allDay ? `${day} · all day` : `${day} · ${tm(e.start)} – ${tm(e.end)}`}</span></div>
+}
+
+function ClassModal({ e, onClose, onThisWeek }: { e: Ev; onClose: () => void; onThisWeek: (d: CalItem) => void }) {
+  const { update } = useStore()
+  const [edit, setEdit] = useState(false)
+  const c = e.klass!, dk = key(e.start)
+  if (edit) return <UniEditor f={{ kind: 'class', item: c }} onClose={onClose} />
+  const skip = () => update(c.id, { skip: [...(c.data.skip || []), dk] })
+  return <Modal title={e.title.replace(/^⚠ /, '')} onClose={onClose}>
+    <When e={e} />
+    {e.sub && <p className="small" style={{ margin: '0 0 14px' }}>{e.sub}</p>}
+    <div className="stack small">
+      <button className="btn" onClick={() => setEdit(true)}>Edit every week</button>
+      <button className="btn" onClick={() => { skip(); onThisWeek({ title: e.title.replace(/^⚠ /, ''), location: c.data.venue, start: toLoc(e.start), end: toLoc(e.end) }) }}>Change just this week</button>
+      <button className="btn ghost" onClick={() => { skip(); onClose() }}>Skip just this week</button>
+    </div>
+  </Modal>
+}
+
+function SessionModal({ e, onClose }: { e: Ev; onClose: () => void }) {
+  const { settings, saveSettings } = useStore()
+  const s = e.session!, moves = settings.moves || {}
+  const [log, setLog] = useState(false)
+  const [d, setD] = useState({ date: s.date, title: s.title, minutes: String(s.minutes), detail: s.detail })
+  if (log) return <LogModal session={s} existing={e.log} onClose={onClose} />
+  const put = (o: any) => { saveSettings({ moves: { ...moves, [s.key]: o } }); onClose() }
+  const reset = () => { const m = { ...moves }; delete m[s.key]; saveSettings({ moves: m }); onClose() }
+  return <Modal title={s.title} onClose={onClose}>
+    <div className="form">
+      <div className="row between"><span className="sub small">{SPORT_LABEL[s.sport]} · {s.minutes} min{e.log ? ' · logged ✓' : ''}</span><button className="btn primary sm" onClick={() => setLog(true)}>{e.log ? 'View log' : 'Log it'}</button></div>
+      <div className="two"><label className="f">Day<input type="date" value={d.date} onChange={x => setD({ ...d, date: x.target.value })} /></label><label className="f">Minutes<input inputMode="numeric" value={d.minutes} onChange={x => setD({ ...d, minutes: x.target.value })} /></label></div>
+      <label className="f">Title<input value={d.title} onChange={x => setD({ ...d, title: x.target.value })} /></label>
+      <label className="f">Session<textarea rows={4} value={d.detail} onChange={x => setD({ ...d, detail: x.target.value })} /></label>
+      <div className="row between">
+        <div className="row">{s.edited ? <button className="btn ghost" onClick={reset}>Back to plan</button> : null}<button className="btn ghost" onClick={() => put({ ...moves[s.key], skip: true })}>Skip</button></div>
+        <button className="btn primary" onClick={() => put({ date: d.date && d.date !== s.key.slice(0, 10) ? d.date : undefined, title: d.title, minutes: Number(d.minutes) || s.minutes, detail: d.detail })}>Save</button>
+      </div>
+      <p className="tiny sub" style={{ margin: 0 }}>Changes only this session. The rest of your plan stays the same.</p>
+    </div>
+  </Modal>
+}

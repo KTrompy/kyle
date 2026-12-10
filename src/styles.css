@@ -113,7 +113,7 @@ label.f>input,label.f>select,label.f>textarea{color:var(--ink);font-size:15px}
 .modal{background:var(--card);width:100%;max-width:520px;max-height:90vh;overflow:auto;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
 @media (min-width:640px){.modal{border-radius:18px}}
 .form{display:grid;gap:12px}
-.form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.form .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.form .two input{min-width:0;width:100%}
 .form .three{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:6px;align-items:center}
 .stat{display:flex;flex-direction:column;gap:2px}
 .stat b{font-size:24px;font-weight:650;letter-spacing:-.02em}

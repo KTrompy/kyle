@@ -5,7 +5,7 @@ import { Modal, Seg } from '../ui'
 
 export type Course = { code: string; name: string; color: string }
 // term: label like "Semester 1"; from/to: date keys the class runs between; slot+alt: pick one of several options (alt = not taken)
-export type Klass = { course: string; day: number; start: string; end: string; venue?: string; kind?: string; term?: string; from?: string; to?: string; slot?: string; alt?: boolean }
+export type Klass = { course: string; day: number; start: string; end: string; venue?: string; kind?: string; term?: string; from?: string; to?: string; slot?: string; alt?: boolean; skip?: string[] }
 export type Plan = { title: string; body: string; todos: { text: string; done?: boolean }[] }
 const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 export const inTerm = (c: Klass, dk: string) => (!c.from || dk >= c.from) && (!c.to || dk <= c.to)
@@ -18,7 +18,7 @@ export function useUni() {
   const { of } = useStore()
   const courses = of<Course>('course'), classes = of<Klass>('class'), assignments = of<Assignment>('assignment'), exams = of<Exam>('exam'), grades = of<Grade>('grade')
   const course = (id?: string) => courses.find(c => c.id === id)
-  const classesOn = (d: Date) => classes.filter(c => c.data.day === d.getDay() && !c.data.alt && inTerm(c.data, key(d))).sort((a, b) => a.data.start.localeCompare(b.data.start))
+  const classesOn = (d: Date) => classes.filter(c => c.data.day === d.getDay() && !c.data.alt && inTerm(c.data, key(d)) && !c.data.skip?.includes(key(d))).sort((a, b) => a.data.start.localeCompare(b.data.start))
   const label = (c: Item<Klass>) => { const co = course(c.data.course); return `${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind.toLowerCase() : ''}` }
   // id -> labels of other classes that overlap it, among the classes that run on the given list
   const clashMap = (list: Item<Klass>[]) => { const m = new Map<string, string[]>(); list.forEach(a => list.forEach(b => { if (a.id !== b.id && !a.data.alt && !b.data.alt && a.data.day === b.data.day && (a.data.term || '') === (b.data.term || '') && mins(a.data.start) < mins(b.data.end) && mins(b.data.start) < mins(a.data.end)) m.set(a.id, [...(m.get(a.id) || []), label(b)]) })); return m }
@@ -26,8 +26,8 @@ export function useUni() {
   return { courses, classes, assignments, exams, grades, course, classesOn, clashMap, clashesOn }
 }
 
-type Form = { kind: 'course' | 'class' | 'assignment' | 'exam' | 'grade'; item?: Item }
-function Editor({ f, onClose }: { f: Form; onClose: () => void }) {
+export type Form = { kind: 'course' | 'class' | 'assignment' | 'exam' | 'grade'; item?: Item }
+export function UniEditor({ f, onClose }: { f: Form; onClose: () => void }) {
   const { add, update, remove } = useStore()
   const { courses } = useUni()
   const init: any = f.item?.data || ({ course: { code: '', name: '' }, class: { course: courses[0]?.id, day: 1, start: '08:00', end: '08:45' }, assignment: { title: '', course: courses[0]?.id, due: key(today()) }, exam: { course: courses[0]?.id, date: key(today()), time: '09:00' }, grade: { course: courses[0]?.id, title: '', mark: '', outOf: 100, weight: '' } } as any)[f.kind]
@@ -50,6 +50,7 @@ function Editor({ f, onClose }: { f: Form; onClose: () => void }) {
         <div className="two"><label className="f">Start<input type="time" value={d.start} onChange={e => set({ start: e.target.value })} /></label><label className="f">End<input type="time" value={d.end} onChange={e => set({ end: e.target.value })} /></label></div>
         <label className="f">Venue<input value={d.venue || ''} onChange={e => set({ venue: e.target.value })} /></label>
         <label className="f">Term<input value={d.term || ''} onChange={e => set({ term: e.target.value || undefined })} placeholder="e.g. Semester 1 (optional)" /></label>
+        {d.skip?.length > 0 && <div className="row between small"><span className="sub">Skipped: {d.skip.map((k: string) => fmtDay(parseKey(k))).join(', ')}</span><button className="btn ghost sm" onClick={() => set({ skip: [] })}>Restore</button></div>}
         <div className="two"><label className="f">Runs from<input type="date" value={d.from || ''} onChange={e => set({ from: e.target.value || undefined })} /></label><label className="f">Until<input type="date" value={d.to || ''} onChange={e => set({ to: e.target.value || undefined })} /></label></div></>}
       {f.kind === 'assignment' && <><label className="f">Title<input autoFocus value={d.title} onChange={e => set({ title: e.target.value })} /></label>{CoursePick}
         <div className="two"><label className="f">Due<input type="date" value={d.due} onChange={e => set({ due: e.target.value })} /></label><label className="f">Weight (%)<input inputMode="decimal" value={d.weight ?? ''} onChange={e => set({ weight: e.target.value })} /></label></div></>}
@@ -155,7 +156,7 @@ export default function Uni() {
       <div className="card"><h2>Completed</h2><div className="list">{assignments.filter(a => a.data.done).slice(-8).reverse().map(a => <div className="li done" key={a.id}><input type="checkbox" checked onChange={() => update(a.id, { done: false })} /><div className="t">{a.data.title}</div><Tag id={a.data.course} /></div>)}
         {!assignments.some(a => a.data.done) && <div className="empty">Ticked-off assignments land here.</div>}</div></div>
     </div>
-    {f && <Editor f={f} onClose={() => setF(null)} />}
+    {f && <UniEditor f={f} onClose={() => setF(null)} />}
     {planEdit && <PlanEditor item={planEdit === 'new' ? undefined : planEdit} onClose={() => setPlanEdit(null)} />}
   </div>
 }
