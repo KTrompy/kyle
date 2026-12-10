@@ -30,7 +30,7 @@ function Shell() {
   return <div className={'app' + (T.id === 'calendar' ? ' cal-dark' : '')}>
     <nav className="side"><div className="brand"><span className="logo">K</span>Kyle</div>
       {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
-    <main className="main" key={T.id === 'calendar' ? 'cal' : 'main'}>{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <T.C />}</main>
+    <main className="main page-in" key={T.id}>{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <T.C />}</main>
     <nav className="tabbar">{TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
   </div>
 }

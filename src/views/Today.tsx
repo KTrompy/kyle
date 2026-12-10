@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore, Item } from '../store'
 import { addDays, daysBetween, DOW, fmtDay, fmtTime, key, parseKey, startOfWeek, today } from '../dates'
-import { eventsOn, HabitRow, useEvents, sportColor } from '../ui'
+import { eventsOn, HabitRow, useEvents, sportColor, Seg } from '../ui'
 import { sessionsFor, weekInfo, Session } from '../plan'
 import { Log, LogModal, SessionRow } from '../log'
 import { QuickAdd, sortTasks, Task, TaskRow, Project, TaskEditor } from './Tasks'
@@ -59,7 +59,7 @@ export default function Today() {
 
   return <div>
     <div className="head"><div><div className="sub">{fmtDay(t0)}</div><h1>{greet()}, Kyle</h1></div>
-      <div className="row wrap"><div className="seg"><button className={mode === 'day' ? 'on' : ''} onClick={() => setM('day')}>Day</button><button className={mode === 'week' ? 'on' : ''} onClick={() => setM('week')}>Week</button></div></div></div>
+      <div className="row wrap"><Seg value={mode} options={[['day', 'Day'], ['week', 'Week']]} onChange={setM} /></div></div>
     <Hero />
     <div style={{ marginBottom: 24 }}><HabitRow /></div>
     {errors.length > 0 && <div className="chip warn" style={{ marginBottom: 16, whiteSpace: 'normal' }}>Calendar problem: {errors.join('; ')}</div>}

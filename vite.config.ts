@@ -7,7 +7,7 @@ export default defineConfig({
     includeAssets: ['icon.svg'],
     manifest: {
       name: 'Kyle', short_name: 'Kyle', description: 'Daily dashboard: training, uni, tasks, habits',
-      theme_color: '#fbf6f0', background_color: '#fbf6f0', display: 'standalone', start_url: '/',
+      theme_color: '#1e1e1f', background_color: '#1e1e1f', display: 'standalone', start_url: '/',
       icons: [
         { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

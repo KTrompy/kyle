@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore, Item } from '../store'
 import { key, today, relDay, parseKey, addDays } from '../dates'
-import { Icon, Modal } from '../ui'
+import { Icon, Modal, Seg } from '../ui'
 
 export type Task = { title: string; done?: boolean; doneAt?: string; due?: string; priority?: 1 | 2 | 3; project?: string; notes?: string }
 export type Project = { name: string; color: string; archived?: boolean }
@@ -80,7 +80,7 @@ export default function Tasks() {
   const done = tasks.filter(t => t.data.done).sort((a, b) => (b.data.doneAt || '').localeCompare(a.data.doneAt || '')).slice(0, 60)
   return <div>
     <div className="head"><div><h1>Tasks</h1><div className="sub">{open.length} open · {tasks.filter(t => t.data.doneAt && parseKey(t.data.doneAt) >= addDays(today(), -6)).length} done this week</div></div>
-      <div className="row"><div className="seg"><button className={view === 'open' ? 'on' : ''} onClick={() => setView('open')}>Open</button><button className={view === 'done' ? 'on' : ''} onClick={() => setView('done')}>Done</button></div>
+      <div className="row"><Seg value={view} options={[['open', 'Open'], ['done', 'Done']]} onChange={setView} />
         <button className="btn primary" onClick={() => setEdit(null)}>New task</button></div></div>
     {view === 'done' ? <div className="card"><div className="list">{done.length ? done.map(t => <TaskRow key={t.id} t={t} projects={projects} />) : <div className="empty">Nothing completed yet.</div>}</div></div> :
       <div className="grid">

@@ -332,3 +332,74 @@ form.row{gap:10px}
 .cal-dh .dh{min-width:0;overflow:hidden;border-left:1px solid transparent}
 .cal-month{grid-template-columns:repeat(7,minmax(0,1fr))}
 @media (max-width:760px){.cal-dh,.cal-allday,.cal-hours{grid-template-columns:44px repeat(var(--n),minmax(0,1fr))}}
+
+/* ================= Night look (default) ================= */
+[data-theme=night],html:not([data-theme]){
+  --bg:#1e1e1f;--card:#2a2a2c;--cardline:#363638;--ink:#f2f2f4;--muted:#9a9aa2;--faint:#636369;--line:#38383a;--soft:#333336;
+  --accent:#ff453a;--accent-ink:#fff;--accent-soft:rgba(255,69,58,.15);--hero:linear-gradient(135deg,#3b1f1d 0%,#2a2a2c 65%);--hero-ink:#f2f2f4;
+  --warn:#ff9f0a;--warn-soft:rgba(255,159,10,.15);--ok:#30d158;
+  --swim:#64d2ff;--bike:#ffd60a;--run:#ff6b4a;--gym:#bf5af2;--brick:#ff6b4a;--race:#ff453a;--rest:#636369;
+  --r:14px;--shadow:none;color-scheme:dark;
+}
+[data-theme=night] body{background:#1e1e1f}
+[data-theme=night] .side{background:#262628;border-right:1px solid #161617}
+[data-theme=night] .side .nav{color:#c7c7cc;font-weight:500;border-radius:8px}
+[data-theme=night] .side .nav:hover{background:#333336;color:#fff}
+[data-theme=night] .side .nav.on{background:#3a3a3c;color:#fff}
+[data-theme=night] .side .nav.on svg{color:var(--accent)}
+[data-theme=night] .tabbar{background:rgba(30,30,31,.86);border-top-color:#2c2c2e}
+[data-theme=night] .tabbar .nav.on{color:var(--accent)}
+[data-theme=night] .card{background:#2a2a2c;border-color:#363638}
+[data-theme=night] h1{font-weight:700;letter-spacing:-.02em}
+[data-theme=night] h2{color:#9a9aa2;letter-spacing:.06em}
+[data-theme=night] input,[data-theme=night] select,[data-theme=night] textarea{background:#1c1c1e;border-color:#3a3a3c;border-radius:8px}
+[data-theme=night] input:focus,[data-theme=night] select:focus,[data-theme=night] textarea:focus{border-color:#0a84ff;box-shadow:0 0 0 3px rgba(10,132,255,.25)}
+[data-theme=night] .btn{background:#3a3a3c;border-color:transparent;color:#fff;border-radius:8px}
+[data-theme=night] .btn:hover{filter:brightness(1.15)}
+[data-theme=night] .btn.primary{background:#e5484d;box-shadow:none}
+[data-theme=night] .btn.ghost{background:none;color:var(--accent)}
+[data-theme=night] .btn.ghost:hover{background:rgba(255,69,58,.12)}
+[data-theme=night] .habit{background:#2a2a2c;border-color:#363638}
+[data-theme=night] .habit.on{background:var(--accent);border-color:var(--accent);color:#fff}
+[data-theme=night] .hero{border:1px solid #4a2724}
+[data-theme=night] .hero .track{background:rgba(255,255,255,.1)}[data-theme=night] .hero .track>div{background:var(--accent)}
+[data-theme=night] .hero .tag{color:var(--accent);opacity:1}
+[data-theme=night] .hero .phases div.cur{background:var(--accent)}
+[data-theme=night] .week .day{background:#2a2a2c;border-color:#363638}
+[data-theme=night] .week .it{background:#333336}
+[data-theme=night] .chip{background:#3a3a3c;color:#c7c7cc}
+[data-theme=night] .chip.accent{background:var(--accent-soft);color:#ffb3ad}
+[data-theme=night] .modal{background:#2c2c2e;border:1px solid #3a3a3c;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+[data-theme=night] .modal-bg{background:rgba(0,0,0,.45)}
+[data-theme=night] .logo{background:var(--accent)}
+[data-theme=night] .theme-pick button{background:#2a2a2c;border-color:#3a3a3c}
+[data-theme=night] .theme-pick button.on{border-color:var(--accent)}
+[data-theme=night] .meter{background:#3a3a3c}
+
+/* sliding segmented control (all looks) */
+.seg2{position:relative;display:inline-grid;grid-template-columns:repeat(var(--n),minmax(70px,1fr));background:var(--soft);border-radius:9px;padding:2px}
+.seg2 .pill{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n));border-radius:7px;background:var(--card);box-shadow:0 2px 6px rgba(0,0,0,.18);transform:translateX(calc(var(--i)*100%));transition:transform .32s cubic-bezier(.3,.8,.25,1)}
+[data-theme=night] .seg2{background:#3a3a3c}[data-theme=night] .seg2 .pill{background:#636366;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.seg2 button{position:relative;border:0;background:none;color:var(--ink);font-size:14px;font-weight:500;padding:6px 14px;cursor:pointer;transition:opacity .15s}
+.seg2 button.on{font-weight:700}.seg2 button:active{opacity:.6}
+
+/* custom checkbox (all looks) */
+input[type=checkbox]:not(.cal-tog input){appearance:none;-webkit-appearance:none;width:20px;height:20px;border-radius:99px;border:1.5px solid var(--faint);background:transparent;display:grid;place-content:center;cursor:pointer;transition:background .18s,border-color .18s,transform .12s}
+input[type=checkbox]:not(.cal-tog input):checked{background:var(--accent);border-color:var(--accent)}
+input[type=checkbox]:not(.cal-tog input):checked::after{content:"";width:9px;height:5px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px);animation:tick .22s cubic-bezier(.3,1.5,.5,1)}
+input[type=checkbox]:active{transform:scale(.85)}
+@keyframes tick{from{transform:rotate(-45deg) scale(0)}to{transform:rotate(-45deg) translate(1px,-1px) scale(1)}}
+
+/* motion (all looks) */
+.page-in{animation:pageIn .28s cubic-bezier(.25,.8,.3,1) backwards}
+@keyframes pageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.btn,.habit,.nav,.icon-btn,.chip,.theme-pick button{transition:transform .12s,background .15s,filter .15s,color .15s,border-color .15s}
+.btn:active,.icon-btn:active,.nav:active,.theme-pick button:active{transform:scale(.95)}
+.habit:active{transform:scale(.96)}
+.habit.on{animation:habitPop .35s cubic-bezier(.3,1.5,.5,1)}
+@keyframes habitPop{0%{transform:scale(.94)}60%{transform:scale(1.03)}100%{transform:none}}
+.li{animation:fadein .25s ease both}
+.li.done .t{transition:color .2s}
+.session,.timeline .ev,.week .it{animation:fadein .25s ease both}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+input[type=checkbox]{padding:0!important;width:20px!important;height:20px!important;flex:none;box-shadow:none!important}

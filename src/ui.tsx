@@ -109,3 +109,9 @@ export function useToast() {
   useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(null), 2600); return () => clearTimeout(t) } }, [msg])
   return { show: setMsg, el: msg ? <div className="toast">{msg}</div> : null }
 }
+
+export function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const i = Math.max(0, options.findIndex(o => o[0] === value))
+  return <div className="seg2" style={{ ['--i' as any]: i, ['--n' as any]: options.length }}><span className="pill" />
+    {options.map(([v, l]) => <button key={v} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</div>
+}
