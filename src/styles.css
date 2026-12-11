@@ -1,3 +1,4 @@
+:root{--css-ok:1}
 /* ---------- themes ---------- */
 [data-theme=midnight]{
   --bg:#0a0b0f;--card:#14161c;--cardline:#1f222b;--ink:#f4f5f7;--muted:#8b90a0;--faint:#565b68;--line:#23262f;--soft:#1c1f27;
