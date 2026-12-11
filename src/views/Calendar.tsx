@@ -58,7 +58,7 @@ function layout(evs: Ev[]) {
 }
 
 export default function CalendarView() {
-  const { settings, saveSettings } = useStore()
+  const { settings, saveSettings, add, update } = useStore()
   const [view, setView] = useState<View>('week')
   const [anchor, setAnchor] = useState(today())
   const [dir, setDir] = useState(0)
@@ -96,13 +96,86 @@ export default function CalendarView() {
 
   const HOUR = mobile ? 50 : 60
   const scroller = useRef<HTMLDivElement>(null)
+
+  // ---- press-and-drag to move events (mouse: drag after a few px; touch: long-press to pick up). Snaps to 15 min.
+  type Drag = { e: Ev; day: string; min: number; dur: number }
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const press = useRef<{ e: Ev; x: number; y: number; off: number; touch: boolean; live: boolean; timer?: number } | null>(null)
+  const dragRef = useRef<Drag | null>(null); dragRef.current = drag
+  const swallowClick = useRef(false)
+  const canDrag = (e: Ev) => !!(e.item || e.klass || e.uni || e.session || e.step)
+  const minsOf = (d: Date) => d.getHours() * 60 + d.getMinutes()
+  const hit = (x: number, y: number, allDay: boolean) => document.elementsFromPoint(x, y).find(el => (el as HTMLElement).dataset[allDay ? 'adc' : 'col']) as HTMLElement | undefined
+  const moveTo = (x: number, y: number) => {
+    const p = press.current; if (!p) return
+    const el = hit(x, y, p.e.allDay); if (!el) return
+    const dur = p.e.allDay ? 0 : Math.round((+p.e.end - +p.e.start) / 60000)
+    let min = 0
+    if (!p.e.allDay) { const r = el.getBoundingClientRect(); min = Math.round(((y - r.top) / HOUR * 60 - p.off) / 15) * 15; min = Math.max(0, Math.min(24 * 60 - Math.max(15, dur), min)) }
+    const day = el.dataset[p.e.allDay ? 'adc' : 'col']!
+    const cur = dragRef.current
+    if (!cur || cur.day !== day || cur.min !== min) setDrag({ e: p.e, day, min, dur })
+    const sc = scroller.current
+    if (sc && !p.e.allDay) { const r = sc.getBoundingClientRect(); if (y < r.top + 40) sc.scrollTop -= 14; else if (y > r.bottom - 40) sc.scrollTop += 14 }
+  }
+  const startPress = (ev: React.PointerEvent, e: Ev) => {
+    if (!canDrag(e) || ev.button > 0) return
+    let off = 0
+    if (!e.allDay) { const col = (ev.currentTarget as HTMLElement).parentElement!.getBoundingClientRect(); off = (ev.clientY - col.top) / HOUR * 60 - minsOf(e.start) }
+    const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false } as NonNullable<typeof press.current>
+    press.current = p
+    if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; navigator.vibrate?.(12); moveTo(p.x, p.y) } }, 380)
+  }
+  useEffect(() => {
+    const mv = (ev: PointerEvent) => {
+      const p = press.current; if (!p) return
+      const far = Math.hypot(ev.clientX - p.x, ev.clientY - p.y)
+      if (!p.live) { if (p.touch) { if (far > 8) { clearTimeout(p.timer); press.current = null } return } if (far < 5) return; p.live = true }
+      moveTo(ev.clientX, ev.clientY)
+    }
+    const up = () => {
+      const p = press.current; press.current = null; if (!p) return
+      clearTimeout(p.timer)
+      const d = dragRef.current; setDrag(null)
+      if (!p.live) return
+      swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 60)
+      if (d) commit(d)
+    }
+    const tm = (ev: TouchEvent) => { if (press.current?.live) ev.preventDefault() }
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up)
+    document.addEventListener('touchmove', tm, { passive: false })
+    return () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.removeEventListener('touchmove', tm) }
+  })
+  const commit = ({ e, day, min, dur }: Drag) => {
+    const d0 = parseKey(day), s = new Date(d0); s.setMinutes(min); const en = new Date(+s + dur * 60000)
+    const hhmm = (x: Date) => `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
+    if (!e.allDay && day === key(e.start) && min === minsOf(e.start)) return
+    if (e.allDay && day === key(e.start)) return
+    if (e.item) {
+      if (e.allDay) { const len = +new Date(e.item.data.end) - +new Date(e.item.data.start); const ns = new Date(d0); ns.setHours(new Date(e.item.data.start).getHours(), new Date(e.item.data.start).getMinutes()); update(e.item.id, { start: toLocal(ns), end: toLocal(new Date(+ns + len)) }) }
+      else update(e.item.id, { start: toLocal(s), end: toLocal(en) })
+    } else if (e.klass) {
+      update(e.klass.id, { skip: [...(e.klass.data.skip || []), key(e.start)] })
+      add('event', { title: e.title.replace(/^⚠ /, ''), location: e.klass.data.venue, start: toLocal(s), end: toLocal(en) })
+    } else if (e.uni) {
+      const it = e.uni.item!
+      if (e.uni.kind === 'exam') update(it.id, e.allDay ? { date: day } : { date: day, time: hhmm(s) })
+      else update(it.id, { due: day })
+    } else if (e.session) {
+      const k = e.session.key, moves = settings.moves || {}
+      saveSettings({ moves: { ...moves, [k]: { ...moves[k], date: day === k.slice(0, 10) ? undefined : day } } })
+    } else if (e.step) {
+      const { p, s: st } = e.step
+      update(p.id, { steps: p.data.steps.map(x => x.id === st.id ? { ...x, due: day } : x) })
+    }
+  }
   useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = Math.max(0, (days.some(d => sameDay(d, now)) ? now.getHours() - 1.5 : 6.5) * HOUR) }, [view])
 
   const title = view === 'day' ? <><b>{anchor.getDate()} {MON[anchor.getMonth()]}</b> <span>{anchor.getFullYear()}</span></> : <><b>{['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(view === 'month' ? monthStart : days[3] || anchor).getMonth()]}</b> <span>{(view === 'month' ? monthStart : days[3] || anchor).getFullYear()}</span></>
   const animKey = `${view}-${key(view === 'month' ? monthStart : days[0])}`
   const anim = dir > 0 ? 'cal-in-r' : dir < 0 ? 'cal-in-l' : 'cal-in-f'
 
-  const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '')} style={{ ['--c' as any]: e.color }} onClick={ev => { ev.stopPropagation(); setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
+  const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '') + (drag?.e.id === e.id ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
 
   return <div className="cal">
     <section className="cal-main">
@@ -134,17 +207,18 @@ export default function CalendarView() {
         <div className="cal-dh"><div className="gut" />{days.map(d => <button key={key(d)} className={'dh' + (sameDay(d, now) ? ' now' : '')} onClick={() => view === 'week' && openDay(d)}>
           {mobile && view === 'week' ? <><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></> : <><span className="d">{d.getDate()}</span> <span className="w">{DOW3[d.getDay()]}</span></>}
         </button>)}</div>
-        <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}</div>)}</div>
+        <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.e.allDay && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="cal-ad drag-ghost" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
         <div className="cal-body" ref={scroller}>
           <div className="cal-hours" style={{ height: HOUR * 24 }}>
             <div className="gut">{Array.from({ length: 23 }, (_, h) => <span key={h} style={{ top: (h + 1) * HOUR }}>{h12(h + 1)}</span>)}</div>
             {days.map(d => {
               const evs = layout(all.filter(e => !e.allDay && sameDay(e.start, d)))
               const isNow = sameDay(d, now)
-              return <div key={key(d)} className="col" onPointerUp={ev => tapSlot(ev, d)}>
+              return <div key={key(d)} className="col" data-col={key(d)} onPointerUp={ev => tapSlot(ev, d)}>
+                {drag && !drag.e.allDay && drag.day === key(d) && <div className="tev drag-ghost" style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}</span></div>}
                 {draft && !draft.d.allDay && !draft.item && sameDay(new Date(draft.d.start), d) && (() => { const s = new Date(draft.d.start), e = new Date(draft.d.end); return <div className="tev ghost" style={{ top: (s.getHours() + s.getMinutes() / 60) * HOUR, height: Math.max(20, (+e - +s) / 3600e3 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>{draft.d.title || 'New Event'}</b></div> })()}
                 {evs.map(({ e, col, cols }) => { const top = (e.start.getHours() + e.start.getMinutes() / 60) * HOUR, h = Math.max(HOUR / 2.4, (+e.end - +e.start) / 3600e3 * HOUR)
-                  return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onClick={ev => { ev.stopPropagation(); setOpen(e) }}>
+                  return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '') + (drag?.e.id === e.id ? ' lifted' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}>
                     <b>{e.title}</b>{h > 34 && <span>{tm(e.start)}{e.sub ? ` · ${e.sub}` : ''}</span>}</button> })}
                 {isNow && <div className="nowline" style={{ top: (now.getHours() + now.getMinutes() / 60) * HOUR }}><i /></div>}
               </div>

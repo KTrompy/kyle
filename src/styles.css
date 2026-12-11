@@ -421,3 +421,10 @@ input[type=checkbox]{padding:0!important;width:20px!important;height:20px!import
 .proj .li.done .t{text-decoration:line-through;color:var(--faint)}
 .proj-add{margin-top:12px;gap:8px}.proj-add input:first-child{flex:1;min-width:0}.proj-add input[type=date]{width:150px;flex:none}
 @media (max-width:760px){.proj-add{flex-wrap:wrap}.proj-add input:first-child{flex-basis:100%}.proj-add input[type=date]{flex:1}}
+
+/* drag to move */
+.tev,.cal-ad{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.tev.lifted,.cal-ad.lifted{opacity:.3}
+.drag-ghost{pointer-events:none;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 1.5px var(--c);transform:scale(1.03);transition:top .09s ease;animation:liftin .16s cubic-bezier(.3,1.4,.5,1) both}
+.cal-ad.drag-ghost{display:block}
+@keyframes liftin{from{transform:scale(1);opacity:.6}to{transform:scale(1.03);opacity:1}}
