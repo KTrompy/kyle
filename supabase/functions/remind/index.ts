@@ -105,10 +105,19 @@ async function runUser(uid: string) {
       for (const e of of('exam').filter(e => e.data.date === dk)) await fire(`examd:${e.id}:${n}`, { title: `${e.data.title || 'Exam'} ${lbl}`, body: `${courseCode(of, e.data.course)}${e.data.time ? ' at ' + e.data.time : ''}`, url: '/#uni' })
     }
   }
-  // Sunday evening: Claude writes the weekly review
-  if (r.review && now.getDay() === 0 && due('19:00') && Deno.env.get('ANTHROPIC_API_KEY')) {
-    const { error } = await db.from('push_log').insert({ user_id: uid, tag: `review:${tk}` })
-    if (!error) { try { await writeReview(uid); await sendTo(uid, { title: 'Your weekly review is ready', body: 'Claude looked at your week. Tap to read it.', url: '/#review', tag: 'review' }); fired.push('review') } catch (e) { console.error('review failed', e) } }
+  // Sunday evening: a free summary of the week (Claude only if explicitly switched on and a key is set)
+  if (r.review && now.getDay() === 0 && due('19:00')) {
+    if (settings.claudeReview && Deno.env.get('ANTHROPIC_API_KEY')) {
+      const { error } = await db.from('push_log').insert({ user_id: uid, tag: `review:${tk}` })
+      if (!error) { try { await writeReview(uid); await sendTo(uid, { title: 'Your weekly review is ready', body: 'Claude looked at your week. Tap to read it.', url: '/#review', tag: 'review' }); fired.push('review') } catch (e) { console.error('review failed', e) } }
+    } else {
+      const ws = startOfWeek(now), days = weekSessions(ws, settings), keys = days.map((d: any) => key(d.date))
+      const planned = days.flatMap((d: any) => d.sessions).filter((s: any) => s.sport !== 'rest' && s.sport !== 'race')
+      const done = planned.filter((s: any) => of('log').some(l => l.data.sessionKey === s.key)).length
+      const habits = settings.habits.filter((h: string) => h !== 'Training').map((h: string) => `${h} ${keys.filter((k: string) => isDone(of, h, k)).length}/7`)
+      const pct = planned.length ? done / planned.length : 0
+      await fire(`review:${tk}`, { title: pct >= .9 ? 'Great week!' : pct >= .6 ? 'Solid week' : 'Your week', body: `${done} of ${planned.length} sessions${habits.length ? ' · ' + habits.join(' · ') : ''}. Tap to see what you hit and missed.`, url: '/#review' })
+    }
   }
   return fired
 }

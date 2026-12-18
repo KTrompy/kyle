@@ -19,6 +19,7 @@ export function weekStats(ws: Date, ctx: { settings: any; logs: any[]; isDone: (
   return {
     planned: planned.length, done: doneS.length, minutes: wl.reduce((a, l) => a + l.data.minutes, 0), plannedMin: planned.reduce((a, s) => a + s.minutes, 0),
     habit,
+    hit: doneS,
     missed: planned.filter(s => s.date < key(today()) && !ctx.logs.some(l => l.data.sessionKey === s.key)),
     rpeHigh: wl.filter(l => (l.data.rpe || 0) >= 9).length,
   }
@@ -68,7 +69,7 @@ export default function Review() {
   if (s.missed.length && isCurrent) notes.push(`Missed so far: ${s.missed.map(m => `${DOW[parseKey(m.date).getDay()]} ${m.title.replace(/:.*/, '')}`).join(', ')}. Skip it rather than stacking it on top of tomorrow.`)
   if (s.rpeHigh >= 2) notes.push('Several sessions felt very hard (RPE 9+). Keep easy days truly easy, most training should be conversational.')
   const weak = s.habit.filter(h => h.of && h.n / h.of < .5)
-  if (weak.length) notes.push(`${weak.map(h => h.name).join(' and ')} slipped this week. Anchor it to something you already do (e.g. read 10 min straight after dinner).`)
+  if (weak.length) notes.push(`${weak.map(h => h.name).join(' and ')} slipped this week. Tie it to something you already do every day, like straight after dinner.`)
   const dueNext = assignments.filter(a => !a.data.done && a.data.due >= key(addDays(ws, 7)) && a.data.due < key(addDays(ws, 14))).length + exams.filter(e => e.data.date >= key(addDays(ws, 7)) && e.data.date < key(addDays(ws, 14))).length
   if (dueNext >= 2) notes.push(`Busy uni week ahead (${dueNext} deadlines/exams). Plan your study blocks on Sunday and keep training short and sharp.`)
   if (next) notes.push(`Next week: ${next.phase}${next.recovery ? ', a recovery week. Lighter load, let your body absorb the work.' : '.'}`)
@@ -82,9 +83,14 @@ export default function Review() {
       {s.habit.map(h => <div className="stat" key={h.name}><span className="tiny sub">{h.name}</span><b>{h.n}/{h.of}</b></div>)}
     </div></div>
     <div className="grid">
-      <ClaudeReview ws={ws} />
-      <div className="card"><h2>Quick notes</h2><div className="stack small">{notes.map((n, i) => <p key={i} style={{ margin: 0 }}>{n}</p>)}</div>
-</div>
+      {of<{ week: string }>('review').some(r => r.data.week === key(ws)) && <ClaudeReview ws={ws} />}
+      <div className="card"><h2>Your week</h2>
+        <div className="stack small">{notes.map((n, i) => <p key={i} style={{ margin: 0 }}>{n}</p>)}</div>
+        {(s.hit.length > 0 || s.missed.length > 0) && <div className="week-hm">
+          <div><div className="tiny sub">Hit ({s.hit.length})</div>{s.hit.length ? s.hit.map(m => <div key={m.key} className="small">✓ {DOW[parseKey(m.date).getDay()]} {m.title.replace(/:.*/, '')}</div>) : <div className="small sub">Nothing yet</div>}</div>
+          <div><div className="tiny sub">Missed ({s.missed.length})</div>{s.missed.length ? s.missed.map(m => <div key={m.key} className="small sub">✕ {DOW[parseKey(m.date).getDay()]} {m.title.replace(/:.*/, '')}</div>) : <div className="small sub">None</div>}</div>
+        </div>}
+      </div>
       <div className="card"><h2>Streaks</h2><div className="list">{habits.map(h => <div className="li" key={h}><div className="t">{h}</div><span className="row small" style={{ gap: 4 }}><span style={{ width: 14, lineHeight: 0, color: 'var(--warn)' }}>{Icon.flame}</span>{streak(h)}</span><span className="tiny sub" style={{ width: 70, textAlign: 'right' }}>best {best(h)}</span></div>)}</div></div>
       <div className="card"><h2>Last 8 weeks</h2>
         <div className="row" style={{ alignItems: 'flex-end', height: 120, gap: 6 }}>{hist.map(h => <div key={key(h.w)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }} title={`${fmtDay(h.w)}: ${fmtMin(h.minutes)} of ${fmtMin(h.plannedMin)}`}>

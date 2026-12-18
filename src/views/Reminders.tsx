@@ -32,6 +32,6 @@ export function Reminders() {
       {Time({ k: 'plan', label: "Plan tomorrow", hint: "Opens the plan-tomorrow sheet." })}
       {Tog({ k: 'classes', label: "Classes and exams", hint: "15 minutes before each class, 45 before an exam. Timed workouts too." })}
       {Tog({ k: 'deadlines', label: "Deadlines", hint: "6pm, 3 days and 1 day before assignments and exams." })}
-      {Tog({ k: 'review', label: "Sunday weekly review", hint: "Claude writes your review at 7pm on Sundays." })}
+      {Tog({ k: 'review', label: "Sunday weekly summary", hint: "7pm on Sundays: how many sessions and habits you hit, then opens your review." })}
     </div></div>
 }
