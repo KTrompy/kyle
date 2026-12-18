@@ -6,6 +6,7 @@ import { fetchIcs } from '../ical'
 import { haptic } from '../feel'
 import { Reminders } from './Reminders'
 import { WidgetSetup } from './WidgetSetup'
+import { GoogleSync } from './GoogleSync'
 
 const CAL_COLORS = { google: '#3d7ea6', uni: '#6a5c9c', other: '#8a6a4f' }
 
@@ -44,7 +45,8 @@ export default function Settings() {
           <label className="f">Rest day<select value={settings.restDay} onChange={e => saveSettings({ restDay: Number(e.target.value) })}>{[1, 2, 3, 4, 5, 6, 0].map(d => <option key={d} value={d}>{DOW[d]}</option>)}</select></label></div>
         <p className="tiny sub" style={{ margin: 0 }}>Hours scale every session. Base weeks sit around your number, peak weeks go about 30% above it.</p>
       </div></div>
-      <div className="card"><h2>Calendars</h2>
+      <GoogleSync />
+      <div className="card"><h2>Calendar links</h2>
         <div className="list">{settings.calendars.map((c, i) => <div className="li" key={i}><span className="dot" style={{ background: c.color }} /><div className="t">{c.name}<div className="tiny sub">{c.type === 'google' ? 'Google Calendar' : c.type === 'uni' ? 'Uni timetable' : 'Calendar'}{c.url.startsWith('file:') ? ' · imported file' : ''}</div></div>
           <button className="btn ghost sm" onClick={() => saveSettings({ calendars: settings.calendars.filter((_, j) => j !== i) })}>Remove</button></div>)}
           {!settings.calendars.length && <div className="empty">None yet.</div>}</div>
