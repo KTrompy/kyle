@@ -103,7 +103,10 @@ export default function CalendarView() {
   type Mode = 'move' | 'resize' | 'copy'
   type Drag = { e: Ev; day: string; min: number; dur: number; mode: Mode; allDay: boolean }
   const [drag, setDrag] = useState<Drag | null>(null)
-  const press = useRef<{ e: Ev; x: number; y: number; lx?: number; ly?: number; off: number; touch: boolean; live: boolean; timer?: number; mode: Mode } | null>(null)
+  const press = useRef<{ e: Ev; x: number; y: number; lx?: number; ly?: number; off: number; touch: boolean; live: boolean; timer?: number; mode: Mode; g?: { dx: number; dy: number; w: number; h: number } } | null>(null)
+  // the floating card that follows the finger with a little spring; the dashed slot underneath shows where it will land
+  const flyRef = useRef<HTMLDivElement>(null), raw = useRef({ x: 0, y: 0 }), spring = useRef({ x: 0, y: 0, vx: 0, vy: 0, on: false })
+  const [fly, setFly] = useState<Drag | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState(0)
   const edgeT = useRef<{ dir: number; timer?: number; x: number; y: number }>({ dir: 0, x: 0, y: 0 })
@@ -125,7 +128,7 @@ export default function CalendarView() {
       if (!cur || cur.dur !== end - st) { setDrag({ e: p.e, day: key(p.e.start), min: st, dur: end - st, mode: 'resize', allDay: false }); if (cur) haptic() }
       return
     }
-    const el = hit(x, y); (window as any).__dbg?.push('hit ' + !!el + ' ' + x + ',' + y); if (!el) return
+    const el = hit(x, y); if (!el) return
     const ds = el.dataset, dur = lenOf(p.e)
     // classes always stay timed; month cells keep an event's own time and all-day-ness
     const allDay = ds.mc ? p.e.allDay : !!ds.adc && !p.e.klass
@@ -137,14 +140,44 @@ export default function CalendarView() {
     const sc = scroller.current
     if (sc && !allDay) { const r = sc.getBoundingClientRect(); if (y < r.top + 40) sc.scrollTop -= 14; else if (y > r.bottom - 40) sc.scrollTop += 14 }
   }
+  const dragging = !!drag && drag.mode !== 'resize'
+  useEffect(() => { if (dragging) setFly(drag) }, [drag])
+  useEffect(() => {
+    if (!dragging) return
+    const el = flyRef.current, g = press.current?.g; if (!el || !g) return
+    const S = spring.current
+    if (!S.on) { S.x = raw.current.x - g.dx; S.y = raw.current.y - g.dy; S.vx = S.vy = 0; S.on = true }
+    el.style.width = `${Math.max(70, g.w)}px`; el.style.minHeight = `${g.h}px`
+    let id = 0
+    const step = () => {
+      const tx = raw.current.x - g.dx, ty = raw.current.y - g.dy
+      S.vx = S.vx * 0.6 + (tx - S.x) * 0.3; S.vy = S.vy * 0.6 + (ty - S.y) * 0.3
+      S.x += S.vx; S.y += S.vy
+      const tilt = Math.max(-5, Math.min(5, S.vx * 0.35))
+      el.style.transform = `translate3d(${S.x}px,${S.y}px,0) rotate(${tilt}deg) scale(1.05)`
+      id = requestAnimationFrame(step)
+    }
+    step()
+    return () => cancelAnimationFrame(id)
+  }, [dragging])
+  const settle = () => {
+    const el = flyRef.current, S = spring.current; S.on = false
+    if (!el) { setFly(null); return }
+    const slot = (document.querySelector('.drag-slot') || document.querySelector('.lifted')) as HTMLElement | null
+    if (!slot) { setFly(null); return }
+    const r = slot.getBoundingClientRect()
+    const a = el.animate([{ transform: el.style.transform, opacity: 1 }, { transform: `translate3d(${r.left}px,${r.top}px,0) rotate(0deg) scale(1)`, opacity: 1, offset: .85 }, { transform: `translate3d(${r.left}px,${r.top}px,0) scale(1)`, opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1.15)' })
+    a.onfinish = a.oncancel = () => setFly(null)
+  }
   const startPress = (ev: React.PointerEvent, e: Ev, mode: Mode = 'move') => {
-    ;(window as any).__dbg?.push('start ' + canDrag(e) + ' ' + ev.button + ' ' + ev.pointerType)
     if (!canDrag(e) || ev.button > 0) return
     if (mode === 'move' && ev.altKey && e.item) mode = 'copy'
     if (mode === 'resize') { ev.stopPropagation(); const touch = ev.pointerType !== 'mouse'; press.current = { e, x: ev.clientX, y: ev.clientY, off: 0, touch, live: true, mode }; if (touch) holdTouch(true); else haptic(); return }
     let off = 0
     if (!e.allDay && view !== 'month') { const col = (ev.currentTarget as HTMLElement).parentElement!.getBoundingClientRect(); off = (ev.clientY - col.top) / HOUR * 60 - minsOf(e.start) }
-    const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false, mode } as NonNullable<typeof press.current>
+    const rc = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+    const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false, mode, g: { dx: ev.clientX - rc.left, dy: ev.clientY - rc.top, w: rc.width, h: rc.height } } as NonNullable<typeof press.current>
+    raw.current = { x: ev.clientX, y: ev.clientY }
     press.current = p
     if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; holdTouch(true); haptic('medium'); moveTo(p.lx ?? p.x, p.ly ?? p.y) } }, 350)
   }
@@ -155,6 +188,7 @@ export default function CalendarView() {
       const p = press.current; if (!p) return
       const far = Math.hypot(x - p.x, y - p.y)
       if (!p.live) { if (p.touch) { if (far > 10) { clearTimeout(p.timer); press.current = null } else { p.lx = x; p.ly = y } return } if (far < 5) return; p.live = true }
+      raw.current = { x, y }
       moveTo(x, y)
       // hold an event at the left/right edge to carry it into the previous/next week (or day)
       const g = gridRef.current?.getBoundingClientRect(), E = edgeT.current
@@ -172,6 +206,7 @@ export default function CalendarView() {
       const p = press.current; press.current = null; holdTouch(false); if (!p) return
       clearTimeout(p.timer)
       const d = dragRef.current; setDrag(null)
+      if (d && d.mode !== 'resize') settle()
       if (!p.live) return
       swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 400)
       if (d) { commit(d); haptic() }
@@ -232,6 +267,8 @@ export default function CalendarView() {
   const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '') + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
 
   return <div className="cal">
+    {(dragging ? drag : fly) && (() => { const f = (dragging ? drag : fly)!; return <div ref={flyRef} className={'cal-fly' + (f.allDay || view === 'month' ? ' chip' : '')} style={{ ['--c' as any]: f.e.color }}>
+      <b>{f.mode === 'copy' ? '+ ' : ''}{f.e.title}</b>{!f.allDay && <span>{tm(new Date(2000, 0, 1, 0, f.min))}</span>}</div> })()}
     <section className="cal-main">
       <header className="cal-head">
         <div className="cal-title">{title}</div>
@@ -254,7 +291,7 @@ export default function CalendarView() {
           return <div key={key(d)} data-mc={key(d)} className={'mc' + (d.getMonth() !== monthStart.getMonth() ? ' out' : '') + (drag && drag.day === key(d) && view === 'month' ? ' drop' : '')} onPointerUp={ev => { if (ev.target !== ev.currentTarget) return; const k = key(d) + ':m', t = Date.now(); const r = ev.currentTarget.getBoundingClientRect(); if (t - lastTap.current.t < 350 && lastTap.current.k === k) { lastTap.current = { t: 0, k: '' }; startDraft(d, 9, r.right, r.top) } else { lastTap.current = { t, k }; setTimeout(() => { if (lastTap.current.k === k && lastTap.current.t === t) openDay(d) }, 360) } }}>
             <span className={'num' + (sameDay(d, now) ? ' now' : '')}>{d.getDate()}</span>
             {evs.slice(0, max).map(e => <button key={e.id} className={'mev' + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}><i />{!e.allDay && <em>{tm(e.start)} </em>}{e.title}</button>)}
-            {drag && view === 'month' && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="mev drag-ghost" style={{ ['--c' as any]: drag.e.color }}><i />{drag.e.title}</span>}
+            {drag && view === 'month' && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="mev drag-ghost drag-slot" style={{ ['--c' as any]: drag.e.color }}><i />{drag.e.title}</span>}
             {evs.length > max && <span className="more">{evs.length - max} more</span>}
           </div>
         })}
@@ -264,7 +301,7 @@ export default function CalendarView() {
         <div className="cal-dh"><div className="gut" />{days.map(d => <button key={key(d)} className={'dh' + (sameDay(d, now) ? ' now' : '')} onClick={() => view === 'week' && openDay(d)}>
           {mobile && view === 'week' ? <><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></> : <><span className="d">{d.getDate()}</span> <span className="w">{DOW3[d.getDay()]}</span></>}
         </button>)}</div>
-        <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.allDay && drag.day === key(d) && !(drag.e.allDay && drag.day === key(drag.e.start) && drag.mode !== 'copy') && <span className="cal-ad drag-ghost" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
+        <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.allDay && drag.day === key(d) && !(drag.e.allDay && drag.day === key(drag.e.start) && drag.mode !== 'copy') && <span className="cal-ad drag-ghost drag-slot" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
         <div className="cal-body" ref={scroller} onScroll={e => { scrollPos.current = e.currentTarget.scrollTop }}>
           <div className="cal-hours" style={{ height: HOUR * 24 }}>
             <div className="gut">{Array.from({ length: 23 }, (_, h) => <span key={h} style={{ top: (h + 1) * HOUR }}>{h12(h + 1)}</span>)}</div>
@@ -272,7 +309,7 @@ export default function CalendarView() {
               const evs = layout(all.filter(e => !e.allDay && sameDay(e.start, d)))
               const isNow = sameDay(d, now)
               return <div key={key(d)} className="col" data-col={key(d)} onPointerUp={ev => tapSlot(ev, d)}>
-                {drag && !drag.allDay && drag.day === key(d) && <div className="tev drag-ghost" style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.mode === 'copy' ? '+ ' : ''}{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}{drag.mode === 'resize' ? ` – ${tm(new Date(2000, 0, 1, 0, drag.min + drag.dur))}` : ''}</span></div>}
+                {drag && !drag.allDay && drag.day === key(d) && <div className={'tev drag-ghost' + (drag.mode === 'resize' ? '' : ' drag-slot')} style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.mode === 'copy' ? '+ ' : ''}{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}{drag.mode === 'resize' ? ` – ${tm(new Date(2000, 0, 1, 0, drag.min + drag.dur))}` : ''}</span></div>}
                 {draft && !draft.d.allDay && !draft.item && sameDay(new Date(draft.d.start), d) && (() => { const s = new Date(draft.d.start), e = new Date(draft.d.end); return <div className="tev ghost" style={{ top: (s.getHours() + s.getMinutes() / 60) * HOUR, height: Math.max(20, (+e - +s) / 3600e3 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>{draft.d.title || 'New Event'}</b></div> })()}
                 {evs.map(({ e, col, cols }) => { const top = (e.start.getHours() + e.start.getMinutes() / 60) * HOUR, h = Math.max(HOUR / 2.4, (+e.end - +e.start) / 3600e3 * HOUR)
                   return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '') + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}>
