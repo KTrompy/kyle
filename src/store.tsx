@@ -20,9 +20,9 @@ export type Settings = {
   calendars: Calendar[]; habits: string[]; level: 'new' | 'some' | 'experienced'; theme: Theme; look: Theme; calHidden: string[]
   // per-session edits to the generated plan, keyed by session key; hiddenEvents: synced event ids hidden locally
   moves?: Record<string, SessionEdit>; hiddenEvents?: string[]
-  autoLook?: boolean; haptics?: boolean
+  autoLook?: boolean; haptics?: boolean; studyHours?: number
 }
-export type SessionEdit = { date?: string; skip?: boolean; title?: string; minutes?: number; detail?: string }
+export type SessionEdit = { date?: string; skip?: boolean; title?: string; minutes?: number; detail?: string; time?: string }
 export const DEFAULT_SETTINGS: Settings = {
   raceName: 'IRONMAN 70.3 Durban', raceDate: '2027-06-13', planStart: '2026-11-30', weeklyHours: 8, restDay: 1,
   calendars: [], habits: ['Training', 'Read', 'Plan tomorrow'], level: 'some', theme: 'sunrise', look: 'night', calHidden: []

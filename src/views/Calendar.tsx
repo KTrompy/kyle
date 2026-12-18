@@ -29,14 +29,15 @@ function useCalEvents(from: Date, to: Date) {
       const dk = key(d)
       sessionsFor(d, settings).filter(s => s.sport !== 'rest').forEach(s => {
         const log = logs.find(l => l.data.sessionKey === s.key)
-        out.push({ id: s.key, cal: 'training', title: s.title.replace(/:.*/, ''), sub: `${SPORT_LABEL[s.sport]} · ${s.minutes} min`, color: sportColor(s.sport), allDay: true, start: d, end: addDays(d, 1), done: !!log, session: s, log })
+        const st = s.time ? at(d, s.time) : d
+        out.push({ id: s.key, cal: 'training', title: s.title.replace(/:.*/, ''), sub: `${SPORT_LABEL[s.sport]} · ${s.minutes} min`, color: sportColor(s.sport), allDay: !s.time, start: st, end: s.time ? new Date(+st + Math.max(15, s.minutes || 60) * 60000) : addDays(d, 1), done: !!log, session: s, log })
       })
       const cl = clashesOn(d)
       classesOn(d).forEach(c => { const co = course(c.data.course), x = cl.get(c.id); out.push({ id: c.id + dk, cal: 'classes', title: `${x ? '⚠ ' : ''}${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: x ? `Clashes with ${x.join(', ')}${c.data.venue ? ' · ' + c.data.venue : ''}` : c.data.venue, color: co?.data.color || '#7c8ea6', allDay: false, start: at(d, c.data.start), end: at(d, c.data.end), clash: !!x, klass: c }) })
-      assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: true, start: d, end: addDays(d, 1), uni: { kind: 'assignment', item: a } }))
-      exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) && !(e.data.title || '').startsWith(course(e.data.course)!.data.code) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + 2 * 3600e3) : addDays(d, 1), uni: { kind: 'exam', item: e } }) })
+      assignments.filter(a => a.data.due === dk && !a.data.done).forEach(a => { const st = a.data.time ? at(d, a.data.time) : d; out.push({ id: a.id, cal: 'uni', title: `Due: ${a.data.title}`, sub: course(a.data.course)?.data.code, color: 'var(--warn)', allDay: !a.data.time, start: st, end: a.data.time ? new Date(+st + (a.data.mins || 60) * 60000) : addDays(d, 1), uni: { kind: 'assignment', item: a } }) })
+      exams.filter(e => e.data.date === dk).forEach(e => { const s = e.data.time ? at(d, e.data.time) : d; out.push({ id: e.id, cal: 'uni', title: `${e.data.title || 'Exam'}${course(e.data.course) && !(e.data.title || '').startsWith(course(e.data.course)!.data.code) ? ' · ' + course(e.data.course)!.data.code : ''}`, sub: e.data.venue, color: 'var(--warn)', allDay: !e.data.time, start: s, end: e.data.time ? new Date(+s + (e.data.mins || 120) * 60000) : addDays(d, 1), uni: { kind: 'exam', item: e } }) })
     }
-    projs.forEach(p => p.data.steps.forEach(s => { if (!s.due) return; const d = parseKey(s.due); if (+d >= +from && +d < +to) out.push({ id: p.id + s.id, cal: 'projects', title: s.text, sub: p.data.name, color: p.data.color, allDay: true, start: d, end: addDays(d, 1), done: !!s.done, step: { p, s } }) }))
+    projs.forEach(p => p.data.steps.forEach(s => { if (!s.due) return; const d = parseKey(s.due); if (+d >= +from && +d < +to) { const st = s.time ? at(d, s.time) : d; out.push({ id: p.id + s.id, cal: 'projects', title: s.text, sub: p.data.name, color: p.data.color, allDay: !s.time, start: st, end: s.time ? new Date(+st + (s.mins || 60) * 60000) : addDays(d, 1), done: !!s.done, step: { p, s } }) } }))
     mine.forEach(it => { const s = new Date(it.data.start), e = new Date(it.data.end); if (+e > +from && +s < +to) out.push({ id: it.id, cal: 'events', title: it.data.title, sub: it.data.location, color: '#0a84ff', allDay: !!it.data.allDay, start: it.data.allDay ? new Date(s.getFullYear(), s.getMonth(), s.getDate()) : s, end: e, item: it }) })
     const hid = settings.hiddenEvents || []
     events.filter(e => !hid.includes(e.id)).forEach(e => out.push({ id: e.id, cal: 'ext:' + e.cal, title: e.title, sub: e.location, color: e.color, allDay: e.allDay, start: e.start, end: e.end, ext: e.cal }))
@@ -100,7 +101,7 @@ export default function CalendarView() {
 
   // ---- press-and-drag to move events (mouse: drag after a few px; touch: long-press to pick up). Snaps to 15 min.
   type Mode = 'move' | 'resize' | 'copy'
-  type Drag = { e: Ev; day: string; min: number; dur: number; mode: Mode }
+  type Drag = { e: Ev; day: string; min: number; dur: number; mode: Mode; allDay: boolean }
   const [drag, setDrag] = useState<Drag | null>(null)
   const press = useRef<{ e: Ev; x: number; y: number; off: number; touch: boolean; live: boolean; timer?: number; mode: Mode } | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -109,9 +110,11 @@ export default function CalendarView() {
   const dragRef = useRef<Drag | null>(null); dragRef.current = drag
   const swallowClick = useRef(false)
   const canDrag = (e: Ev) => !!(e.item || e.klass || e.uni || e.session || e.step)
-  const canResize = (e: Ev) => !e.allDay && !!(e.item || e.klass)
+  const canResize = (e: Ev) => !e.allDay && !!(e.item || e.klass || e.session || e.uni?.kind === 'assignment' || e.step)
   const minsOf = (d: Date) => d.getHours() * 60 + d.getMinutes()
-  const hit = (x: number, y: number, allDay: boolean) => document.elementsFromPoint(x, y).find(el => (el as HTMLElement).dataset[allDay ? 'adc' : 'col']) as HTMLElement | undefined
+  // any drop zone: hour column (timed), all-day row, or a month-view day
+  const hit = (x: number, y: number) => document.elementsFromPoint(x, y).find(el => { const d = (el as HTMLElement).dataset; return d.col || d.adc || d.mc }) as HTMLElement | undefined
+  const lenOf = (e: Ev) => e.allDay ? (e.session ? e.session.minutes || 60 : 60) : Math.round((+e.end - +e.start) / 60000)
   const moveTo = (x: number, y: number) => {
     const p = press.current; if (!p) return
     if (p.mode === 'resize') {
@@ -119,25 +122,27 @@ export default function CalendarView() {
       const r = col.getBoundingClientRect(), st = minsOf(p.e.start)
       const end = Math.max(st + 15, Math.min(24 * 60, Math.round((y - r.top) / HOUR * 60 / 15) * 15))
       const cur = dragRef.current
-      if (!cur || cur.dur !== end - st) { setDrag({ e: p.e, day: key(p.e.start), min: st, dur: end - st, mode: 'resize' }); if (cur) haptic() }
+      if (!cur || cur.dur !== end - st) { setDrag({ e: p.e, day: key(p.e.start), min: st, dur: end - st, mode: 'resize', allDay: false }); if (cur) haptic() }
       return
     }
-    const el = hit(x, y, p.e.allDay); if (!el) return
-    const dur = p.e.allDay ? 0 : Math.round((+p.e.end - +p.e.start) / 60000)
-    let min = 0
-    if (!p.e.allDay) { const r = el.getBoundingClientRect(); min = Math.round(((y - r.top) / HOUR * 60 - p.off) / 15) * 15; min = Math.max(0, Math.min(24 * 60 - Math.max(15, dur), min)) }
-    const day = el.dataset[p.e.allDay ? 'adc' : 'col']!
+    const el = hit(x, y); if (!el) return
+    const ds = el.dataset, dur = lenOf(p.e)
+    // classes always stay timed; month cells keep an event's own time and all-day-ness
+    const allDay = ds.mc ? p.e.allDay : !!ds.adc && !p.e.klass
+    let min = ds.mc ? minsOf(p.e.start) : 0
+    if (ds.col || (ds.adc && p.e.klass)) { const col = ds.col ? el : document.querySelector(`[data-col="${ds.adc}"]`) as HTMLElement; const r = col.getBoundingClientRect(); const off = p.e.allDay ? 15 : p.off; min = Math.round(((y - r.top) / HOUR * 60 - off) / 15) * 15; min = Math.max(0, Math.min(24 * 60 - Math.max(15, dur), min)) }
+    const day = (ds.col || ds.adc || ds.mc)!
     const cur = dragRef.current
-    if (!cur || cur.day !== day || cur.min !== min) setDrag({ e: p.e, day, min, dur, mode: p.mode })
+    if (!cur || cur.day !== day || cur.min !== min || cur.allDay !== allDay) { setDrag({ e: p.e, day, min, dur, mode: p.mode, allDay }); if (cur && cur.allDay !== allDay) haptic() }
     const sc = scroller.current
-    if (sc && !p.e.allDay) { const r = sc.getBoundingClientRect(); if (y < r.top + 40) sc.scrollTop -= 14; else if (y > r.bottom - 40) sc.scrollTop += 14 }
+    if (sc && !allDay) { const r = sc.getBoundingClientRect(); if (y < r.top + 40) sc.scrollTop -= 14; else if (y > r.bottom - 40) sc.scrollTop += 14 }
   }
   const startPress = (ev: React.PointerEvent, e: Ev, mode: Mode = 'move') => {
     if (!canDrag(e) || ev.button > 0) return
     if (mode === 'move' && ev.altKey && e.item) mode = 'copy'
     if (mode === 'resize') { ev.stopPropagation(); press.current = { e, x: ev.clientX, y: ev.clientY, off: 0, touch: ev.pointerType !== 'mouse', live: true, mode }; haptic(); return }
     let off = 0
-    if (!e.allDay) { const col = (ev.currentTarget as HTMLElement).parentElement!.getBoundingClientRect(); off = (ev.clientY - col.top) / HOUR * 60 - minsOf(e.start) }
+    if (!e.allDay && view !== 'month') { const col = (ev.currentTarget as HTMLElement).parentElement!.getBoundingClientRect(); off = (ev.clientY - col.top) / HOUR * 60 - minsOf(e.start) }
     const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false, mode } as NonNullable<typeof press.current>
     press.current = p
     if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; haptic('medium'); moveTo(p.x, p.y) } }, 380)
@@ -173,38 +178,40 @@ export default function CalendarView() {
     document.addEventListener('touchmove', tm, { passive: false })
     return () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.removeEventListener('touchmove', tm) }
   })
-  const commit = ({ e, day, min, dur, mode }: Drag) => {
+  const commit = ({ e, day, min, dur, mode, allDay }: Drag) => {
     const d0 = parseKey(day), s = new Date(d0); s.setMinutes(min); const en = new Date(+s + dur * 60000)
     const hhmm = (x: Date) => `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
+    const time = allDay ? undefined : hhmm(s)
     if (mode === 'resize') {
       if (dur === Math.round((+e.end - +e.start) / 60000)) return
       if (e.item) update(e.item.id, { end: toLocal(en) })
       else if (e.klass) { update(e.klass.id, { skip: [...(e.klass.data.skip || []), key(e.start)] }); add('event', { title: e.title.replace(/^⚠ /, ''), location: e.klass.data.venue, start: toLocal(e.start), end: toLocal(en) }) }
+      else if (e.session) { const k = e.session.key, moves = settings.moves || {}; saveSettings({ moves: { ...moves, [k]: { ...moves[k], minutes: dur } } }) }
+      else if (e.uni) update(e.uni.item!.id, { mins: dur })
+      else if (e.step) { const { p, s: st } = e.step; update(p.id, { steps: p.data.steps.map(x => x.id === st.id ? { ...x, mins: dur } : x) }) }
       return
     }
-    if (mode === 'copy' && e.item) {
-      const len = +new Date(e.item.data.end) - +new Date(e.item.data.start)
-      const ns = e.allDay ? (() => { const x = new Date(d0); x.setHours(new Date(e.item!.data.start).getHours(), new Date(e.item!.data.start).getMinutes()); return x })() : s
-      add('event', { ...e.item.data, start: toLocal(ns), end: toLocal(new Date(+ns + len)) }); return
+    // an event's own time as stored: all-day ones keep their date only
+    const itemPatch = (it: Item<CalItem>) => {
+      if (allDay) { const sd = new Date(it.data.start), ed = new Date(it.data.end); const days = it.data.allDay ? Math.max(0, Math.round((+new Date(ed.getFullYear(), ed.getMonth(), ed.getDate()) - +new Date(sd.getFullYear(), sd.getMonth(), sd.getDate())) / 864e5)) : 0; return { allDay: true, start: `${day}T00:00`, end: `${key(addDays(d0, days))}T${days ? '00:00' : '01:00'}` } }
+      return { allDay: false, start: toLocal(s), end: toLocal(en) }
     }
-    if (!e.allDay && day === key(e.start) && min === minsOf(e.start)) return
-    if (e.allDay && day === key(e.start)) return
-    if (e.item) {
-      if (e.allDay) { const len = +new Date(e.item.data.end) - +new Date(e.item.data.start); const ns = new Date(d0); ns.setHours(new Date(e.item.data.start).getHours(), new Date(e.item.data.start).getMinutes()); update(e.item.id, { start: toLocal(ns), end: toLocal(new Date(+ns + len)) }) }
-      else update(e.item.id, { start: toLocal(s), end: toLocal(en) })
-    } else if (e.klass) {
+    if (mode === 'copy' && e.item) { add('event', { ...e.item.data, ...itemPatch(e.item) }); return }
+    if (allDay === e.allDay && day === key(e.start) && (allDay || min === minsOf(e.start))) return
+    if (e.item) update(e.item.id, itemPatch(e.item))
+    else if (e.klass) {
       update(e.klass.id, { skip: [...(e.klass.data.skip || []), key(e.start)] })
       add('event', { title: e.title.replace(/^⚠ /, ''), location: e.klass.data.venue, start: toLocal(s), end: toLocal(en) })
     } else if (e.uni) {
       const it = e.uni.item!
-      if (e.uni.kind === 'exam') update(it.id, e.allDay ? { date: day } : { date: day, time: hhmm(s) })
-      else update(it.id, { due: day })
+      if (e.uni.kind === 'exam') update(it.id, { date: day, time })
+      else update(it.id, { due: day, time })
     } else if (e.session) {
       const k = e.session.key, moves = settings.moves || {}
-      saveSettings({ moves: { ...moves, [k]: { ...moves[k], date: day === k.slice(0, 10) ? undefined : day } } })
+      saveSettings({ moves: { ...moves, [k]: { ...moves[k], date: day === k.slice(0, 10) ? undefined : day, time } } })
     } else if (e.step) {
       const { p, s: st } = e.step
-      update(p.id, { steps: p.data.steps.map(x => x.id === st.id ? { ...x, due: day } : x) })
+      update(p.id, { steps: p.data.steps.map(x => x.id === st.id ? { ...x, due: day, time } : x) })
     }
   }
   const scrollPos = useRef<number | null>(null)
@@ -216,7 +223,7 @@ export default function CalendarView() {
   const animKey = `${view}-${key(view === 'month' ? monthStart : days[0])}`
   const anim = dir > 0 ? 'cal-in-r' : dir < 0 ? 'cal-in-l' : 'cal-in-f'
 
-  const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '') + (drag?.e.id === e.id ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
+  const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '') + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
 
   return <div className="cal">
     <section className="cal-main">
@@ -238,9 +245,10 @@ export default function CalendarView() {
         {Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)).map(d => {
           const evs = all.filter(e => +e.start < +addDays(d, 1) && +e.end > +d).sort((a, b) => +b.allDay - +a.allDay || +a.start - +b.start)
           const max = mobile ? 2 : 3
-          return <div key={key(d)} className={'mc' + (d.getMonth() !== monthStart.getMonth() ? ' out' : '')} onPointerUp={ev => { if (ev.target !== ev.currentTarget) return; const k = key(d) + ':m', t = Date.now(); const r = ev.currentTarget.getBoundingClientRect(); if (t - lastTap.current.t < 350 && lastTap.current.k === k) { lastTap.current = { t: 0, k: '' }; startDraft(d, 9, r.right, r.top) } else { lastTap.current = { t, k }; setTimeout(() => { if (lastTap.current.k === k && lastTap.current.t === t) openDay(d) }, 360) } }}>
+          return <div key={key(d)} data-mc={key(d)} className={'mc' + (d.getMonth() !== monthStart.getMonth() ? ' out' : '') + (drag && drag.day === key(d) && view === 'month' ? ' drop' : '')} onPointerUp={ev => { if (ev.target !== ev.currentTarget) return; const k = key(d) + ':m', t = Date.now(); const r = ev.currentTarget.getBoundingClientRect(); if (t - lastTap.current.t < 350 && lastTap.current.k === k) { lastTap.current = { t: 0, k: '' }; startDraft(d, 9, r.right, r.top) } else { lastTap.current = { t, k }; setTimeout(() => { if (lastTap.current.k === k && lastTap.current.t === t) openDay(d) }, 360) } }}>
             <span className={'num' + (sameDay(d, now) ? ' now' : '')}>{d.getDate()}</span>
-            {evs.slice(0, max).map(e => <button key={e.id} className="mev" style={{ ['--c' as any]: e.color }} onClick={ev => { ev.stopPropagation(); setOpen(e) }}><i />{!e.allDay && <em>{tm(e.start)} </em>}{e.title}</button>)}
+            {evs.slice(0, max).map(e => <button key={e.id} className={'mev' + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}><i />{!e.allDay && <em>{tm(e.start)} </em>}{e.title}</button>)}
+            {drag && view === 'month' && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="mev drag-ghost" style={{ ['--c' as any]: drag.e.color }}><i />{drag.e.title}</span>}
             {evs.length > max && <span className="more">{evs.length - max} more</span>}
           </div>
         })}
@@ -250,7 +258,7 @@ export default function CalendarView() {
         <div className="cal-dh"><div className="gut" />{days.map(d => <button key={key(d)} className={'dh' + (sameDay(d, now) ? ' now' : '')} onClick={() => view === 'week' && openDay(d)}>
           {mobile && view === 'week' ? <><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></> : <><span className="d">{d.getDate()}</span> <span className="w">{DOW3[d.getDay()]}</span></>}
         </button>)}</div>
-        <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.e.allDay && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="cal-ad drag-ghost" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
+        <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.allDay && drag.day === key(d) && !(drag.e.allDay && drag.day === key(drag.e.start) && drag.mode !== 'copy') && <span className="cal-ad drag-ghost" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
         <div className="cal-body" ref={scroller} onScroll={e => { scrollPos.current = e.currentTarget.scrollTop }}>
           <div className="cal-hours" style={{ height: HOUR * 24 }}>
             <div className="gut">{Array.from({ length: 23 }, (_, h) => <span key={h} style={{ top: (h + 1) * HOUR }}>{h12(h + 1)}</span>)}</div>
@@ -258,7 +266,7 @@ export default function CalendarView() {
               const evs = layout(all.filter(e => !e.allDay && sameDay(e.start, d)))
               const isNow = sameDay(d, now)
               return <div key={key(d)} className="col" data-col={key(d)} onPointerUp={ev => tapSlot(ev, d)}>
-                {drag && !drag.e.allDay && drag.day === key(d) && <div className="tev drag-ghost" style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.mode === 'copy' ? '+ ' : ''}{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}{drag.mode === 'resize' ? ` – ${tm(new Date(2000, 0, 1, 0, drag.min + drag.dur))}` : ''}</span></div>}
+                {drag && !drag.allDay && drag.day === key(d) && <div className="tev drag-ghost" style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.mode === 'copy' ? '+ ' : ''}{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}{drag.mode === 'resize' ? ` – ${tm(new Date(2000, 0, 1, 0, drag.min + drag.dur))}` : ''}</span></div>}
                 {draft && !draft.d.allDay && !draft.item && sameDay(new Date(draft.d.start), d) && (() => { const s = new Date(draft.d.start), e = new Date(draft.d.end); return <div className="tev ghost" style={{ top: (s.getHours() + s.getMinutes() / 60) * HOUR, height: Math.max(20, (+e - +s) / 3600e3 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>{draft.d.title || 'New Event'}</b></div> })()}
                 {evs.map(({ e, col, cols }) => { const top = (e.start.getHours() + e.start.getMinutes() / 60) * HOUR, h = Math.max(HOUR / 2.4, (+e.end - +e.start) / 3600e3 * HOUR)
                   return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '') + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}>
@@ -343,19 +351,19 @@ function SessionModal({ e, onClose }: { e: Ev; onClose: () => void }) {
   const { settings, saveSettings } = useStore()
   const s = e.session!, moves = settings.moves || {}
   const [log, setLog] = useState(false)
-  const [d, setD] = useState({ date: s.date, title: s.title, minutes: String(s.minutes), detail: s.detail })
+  const [d, setD] = useState({ date: s.date, title: s.title, minutes: String(s.minutes), detail: s.detail, time: s.time || '' })
   if (log) return <LogModal session={s} existing={e.log} onClose={onClose} />
   const put = (o: any) => { saveSettings({ moves: { ...moves, [s.key]: o } }); onClose() }
   const reset = () => { const m = { ...moves }; delete m[s.key]; saveSettings({ moves: m }); onClose() }
   return <Modal title={s.title} onClose={onClose}>
     <div className="form">
       <div className="row between"><span className="sub small">{SPORT_LABEL[s.sport]} · {s.minutes} min{e.log ? ' · logged ✓' : ''}</span><button className="btn primary sm" onClick={() => setLog(true)}>{e.log ? 'View log' : 'Log it'}</button></div>
-      <div className="two"><label className="f">Day<input type="date" value={d.date} onChange={x => setD({ ...d, date: x.target.value })} /></label><label className="f">Minutes<input inputMode="numeric" value={d.minutes} onChange={x => setD({ ...d, minutes: x.target.value })} /></label></div>
+      <div className="three-col"><label className="f">Day<input type="date" value={d.date} onChange={x => setD({ ...d, date: x.target.value })} /></label><label className="f">Time<input type="time" value={d.time} onChange={x => setD({ ...d, time: x.target.value })} /></label><label className="f">Minutes<input inputMode="numeric" value={d.minutes} onChange={x => setD({ ...d, minutes: x.target.value })} /></label></div>
       <label className="f">Title<input value={d.title} onChange={x => setD({ ...d, title: x.target.value })} /></label>
       <label className="f">Session<textarea rows={4} value={d.detail} onChange={x => setD({ ...d, detail: x.target.value })} /></label>
       <div className="row between">
         <div className="row">{s.edited ? <button className="btn ghost" onClick={reset}>Back to plan</button> : null}<button className="btn ghost" onClick={() => put({ ...moves[s.key], skip: true })}>Skip</button></div>
-        <button className="btn primary" onClick={() => put({ date: d.date && d.date !== s.key.slice(0, 10) ? d.date : undefined, title: d.title, minutes: Number(d.minutes) || s.minutes, detail: d.detail })}>Save</button>
+        <button className="btn primary" onClick={() => put({ date: d.date && d.date !== s.key.slice(0, 10) ? d.date : undefined, title: d.title, minutes: Number(d.minutes) || s.minutes, detail: d.detail, time: d.time || undefined })}>Save</button>
       </div>
       <p className="tiny sub" style={{ margin: 0 }}>Changes only this session. The rest of your plan stays the same.</p>
     </div>

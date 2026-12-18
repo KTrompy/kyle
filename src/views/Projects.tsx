@@ -3,7 +3,7 @@ import { useStore, Item } from '../store'
 import { relDay, key, today } from '../dates'
 import { Modal } from '../ui'
 
-export type Step = { id: string; text: string; due?: string; done?: boolean }
+export type Step = { id: string; text: string; due?: string; done?: boolean; time?: string; mins?: number }
 export type Proj = { name: string; goal?: string; color: string; steps: Step[] }
 const COLORS = ['#ff9f0a', '#30d158', '#64d2ff', '#bf5af2', '#ff375f', '#ffd60a', '#5e5ce6']
 const uid = () => Math.random().toString(36).slice(2, 9)

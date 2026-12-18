@@ -3,7 +3,7 @@ import type { Settings } from './store'
 
 export type Sport = 'swim' | 'bike' | 'run' | 'gym' | 'brick' | 'rest' | 'race'
 export type Exercise = { name: string; sets: number; reps: string }
-export type Session = { key: string; date: string; sport: Sport; title: string; minutes: number; detail: string; exercises?: Exercise[]; edited?: boolean }
+export type Session = { key: string; date: string; sport: Sport; title: string; minutes: number; detail: string; exercises?: Exercise[]; edited?: boolean; time?: string }
 export type Phase = 'Base' | 'Build 1' | 'Build 2' | 'Peak' | 'Taper' | 'Race week'
 export type WeekInfo = { index: number; weeksOut: number; phase: Phase; recovery: boolean; start: Date; total: number }
 
@@ -80,7 +80,7 @@ const qk = (p: Phase) => (p === 'Taper' ? 'Peak' : p) as 'Base' | 'Build 1' | 'B
 // the plan as generated, then with Kyle's own moves/edits applied
 export function sessionsFor(date: Date, s: Settings): Session[] {
   const moves = s.moves || {}, dk = key(date)
-  const edit = (x: Session): Session => { const o = moves[x.key]; return o ? { ...x, date: o.date || x.date, title: o.title || x.title, minutes: o.minutes ?? x.minutes, detail: o.detail ?? x.detail, edited: true } : x }
+  const edit = (x: Session): Session => { const o = moves[x.key]; return o ? { ...x, date: o.date || x.date, title: o.title || x.title, minutes: o.minutes ?? x.minutes, detail: o.detail ?? x.detail, time: o.time, edited: true } : x }
   const own = baseSessions(date, s).filter(x => { const o = moves[x.key]; return !o || (!o.skip && (!o.date || o.date === dk)) }).map(edit)
   const moved = Object.entries(moves).filter(([k, o]) => o.date === dk && !o.skip && k.slice(0, 10) !== dk)
     .flatMap(([k]) => baseSessions(parseKey(k.slice(0, 10)), s).filter(x => x.key === k).map(edit))
@@ -125,6 +125,14 @@ export function baseSessions(date: Date, s: Settings): Session[] {
   const gymA = w.phase === 'Base' ? GYM_A.base : w.phase.startsWith('Build') ? GYM_A.build : GYM_A.peak
   const brick = w.recovery ? 0 : v[7] * Math.min(1.2, f)
 
+  // fitness checks in the first week of Build 1 and Build 2: they set your effort levels for the block ahead
+  const test = (w.phase === 'Build 1' || w.phase === 'Build 2') && step === 0 && !w.recovery
+  if (test && t === 1) return [mk('swim', 'swim', 'Swim test: 400 m time trial', 40, 'WU 300 easy + 4×50 build · 400 m all-out but even, note your time · 200 easy. Your 100 m pace = time ÷ 4; use it to set swim efforts for this block.'), mk('gym', 'gym', 'Gym A: legs & core', v[6] * Math.min(1, f + 0.2), 'Strength for injury-proofing. Controlled tempo, 2 reps in reserve.', gymA)]
+  if (test && t === 2) return [mk('bike', 'bike', 'Bike test: 20 min effort', 60, '15 min easy with 3×1 min fast · 5 min easy · 20 min as hard as you can hold evenly · 15 min easy. Note average speed (or power) and how it felt; 95% of it is your threshold.')]
+  if (test && t === 3) return [mk('run', 'run', 'Run test: 5 km time trial', 45, '15 min easy + 4 strides · 5 km hard and even (flat route or track) · 10 min easy. Note the time: race run effort sits around 85–90% of this pace.')]
+  // race rehearsal 5 weeks out: full kit, race nutrition, race-time start
+  if (w.weeksOut === 5 && !w.recovery && t === 5) return [mk('bike', 'bike', 'Race rehearsal ride', longBike, 'Dress rehearsal: start at your race start time, race kit and bike setup, 70.3 effort for the middle 60–90 min, full race fuelling (60–90 g carbs/h).'), mk('brick', 'brick', 'Rehearsal brick run', Math.max(30, brick), 'Straight off the bike at race effort. Practise transition and gels.')]
+
   switch (t) {
     case 0: return [mk('rest', 'rest', 'Rest day', 0, 'Recovery: sleep, mobility, 10 min stretching.')]
     case 1: return [
@@ -148,5 +156,17 @@ export function baseSessions(date: Date, s: Settings): Session[] {
 
 export function weekSessions(weekStart: Date, s: Settings) {
   return Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).map(d => ({ date: d, sessions: sessionsFor(d, s) }))
+}
+// the whole plan, week by week, for the overview
+export function planWeeks(s: Settings) {
+  const start = startOfWeek(parseKey(s.planStart)), w0 = weekInfo(start, s); if (!w0) return []
+  return Array.from({ length: w0.total }, (_, i) => {
+    const ws = addDays(start, i * 7), w = weekInfo(ws, s)!
+    const ss = Array.from({ length: 7 }, (_, d) => baseSessions(addDays(ws, d), s)).flat().filter(x => x.sport !== 'rest' && x.sport !== 'race')
+    const by = (sp: Sport[]) => ss.filter(x => sp.includes(x.sport)).reduce((a, x) => a + x.minutes, 0)
+    const longest = (sp: Sport) => Math.max(0, ...ss.filter(x => x.sport === sp).map(x => x.minutes))
+    const key = ss.some(x => /test/i.test(x.title)) ? 'Fitness tests' : ss.find(x => /rehearsal/i.test(x.title)) ? 'Race rehearsal' : undefined
+    return { ...w, swim: by(['swim']), bike: by(['bike']), run: by(['run', 'brick']), gym: by(['gym']), total: by(['swim', 'bike', 'run', 'brick', 'gym']), weeks: w.total, longRide: longest('bike'), longRun: longest('run'), key }
+  })
 }
 export const isTrainingDay = (date: Date, s: Settings) => sessionsFor(date, s).some(x => x.sport !== 'rest')

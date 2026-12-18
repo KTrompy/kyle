@@ -5,6 +5,8 @@ import { eventsOn, HabitRow, useEvents, sportColor, Seg, useHabits, Icon, LookTo
 import { sessionsFor, weekInfo, Session, Sport, SPORT_LABEL } from '../plan'
 import { Log, LogModal, SessionRow } from '../log'
 import { useUni, Assignment, Exam } from './Uni'
+import { ExamCountdown } from './Study'
+import { trainingClash } from '../study'
 
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
 
@@ -96,7 +98,8 @@ export default function Today() {
       <div className="stack">
         <div className="card"><h2>Schedule</h2><div className="timeline">{agenda(t0).map(a => <div className="ev" key={a.id}><div className="time">{a.time}</div><div className="bar" style={{ background: a.color }} /><div className="grow">{a.title}{a.sub && <div className="tiny sub">{a.sub}</div>}</div></div>)}
           {!agenda(t0).length && <div className="empty">Nothing scheduled. {settings.calendars.length ? '' : 'Connect Google Calendar and your uni timetable in Settings.'}</div>}</div></div>
-        <div className="card"><h2>Uni: coming up</h2><div className="list">{dueSoon.map(d => { const c = course(d.c); return <div className="li" key={d.id}><span className="dot" style={{ background: c?.data.color || 'var(--faint)' }} /><div className="t">{d.title}<div className="tiny sub">{d.kind} {d.date === tk ? 'today' : DOW[parseKey(d.date).getDay()] + ' ' + parseKey(d.date).getDate()}{c ? ` · ${c.data.code}` : ''}</div></div><span className={'chip' + (d.date <= key(addDays(t0, 2)) ? ' warn' : '')}>{daysBetween(t0, parseKey(d.date))}d</span></div> })}
+        <ExamCountdown />
+        <div className="card"><h2>Uni: coming up</h2><div className="list">{dueSoon.map(d => { const c = course(d.c); return <div className="li" key={d.id}><span className="dot" style={{ background: c?.data.color || 'var(--faint)' }} /><div className="t">{d.title}<div className="tiny sub">{d.kind} {d.date === tk ? 'today' : DOW[parseKey(d.date).getDay()] + ' ' + parseKey(d.date).getDate()}{c ? ` · ${c.data.code}` : ''}</div>{(() => { const w = trainingClash(d.date, settings); return w ? <div className="tiny" style={{ color: 'var(--warn)' }}>⚠ {w}</div> : null })()}</div><span className={'chip' + (d.date <= key(addDays(t0, 2)) ? ' warn' : '')}>{daysBetween(t0, parseKey(d.date))}d</span></div> })}
           {!dueSoon.length && <div className="empty">Nothing due in the next week.</div>}</div></div>
       </div>
     </div> :

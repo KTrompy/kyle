@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useStore, Item } from '../store'
 import { DOW, key, today, relDay, parseKey, daysBetween, fmtDay } from '../dates'
 import { Modal, Seg } from '../ui'
+import { StudyPlanner } from './Study'
+import { trainingClash } from '../study'
 
 export type Course = { code: string; name: string; color: string }
 // term: label like "Semester 1"; from/to: date keys the class runs between; slot+alt: pick one of several options (alt = not taken)
@@ -9,8 +11,8 @@ export type Klass = { course: string; day: number; start: string; end: string; v
 export type Plan = { title: string; body: string; todos: { text: string; done?: boolean }[] }
 const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 export const inTerm = (c: Klass, dk: string) => (!c.from || dk >= c.from) && (!c.to || dk <= c.to)
-export type Assignment = { title: string; course?: string; due: string; done?: boolean; weight?: number }
-export type Exam = { course?: string; title?: string; date: string; time?: string; venue?: string }
+export type Assignment = { title: string; course?: string; due: string; done?: boolean; weight?: number; time?: string; mins?: number }
+export type Exam = { course?: string; title?: string; date: string; time?: string; venue?: string; mins?: number }
 export type Grade = { course: string; title: string; mark: number; outOf: number; weight?: number }
 const COLORS = ['#3d7ea6', '#c08a2e', '#6a5c9c', '#3f7a52', '#b5562f', '#8a6a4f', '#4f7f86']
 
@@ -105,7 +107,7 @@ export function courseAverage(gs: Item<Grade>[]) {
 }
 
 export default function Uni() {
-  const { update } = useStore()
+  const { update, settings } = useStore()
   const { courses, classes, assignments, exams, grades, course, clashMap } = useUni()
   const { of } = useStore()
   const plans = of<Plan>('plan')
@@ -133,12 +135,13 @@ export default function Uni() {
       <div className="card"><div className="row between"><h2>Assignments</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'assignment' })}>+ Add</button></div>
         <div className="list">{openA.map(a => <div className="li" key={a.id}>
           <input type="checkbox" checked={false} onChange={() => update(a.id, { done: true })} />
-          <div className="t" style={{ cursor: 'pointer' }} onClick={() => setF({ kind: 'assignment', item: a })}>{a.data.title}<div className="row" style={{ gap: 10 }}><Tag id={a.data.course} /><span className="tiny" style={{ color: a.data.due < tk ? 'var(--warn)' : 'var(--muted)' }}>{relDay(a.data.due)}</span>{a.data.weight ? <span className="tiny sub">{a.data.weight}%</span> : null}</div></div>
+          <div className="t" style={{ cursor: 'pointer' }} onClick={() => setF({ kind: 'assignment', item: a })}>{a.data.title}<div className="row" style={{ gap: 10 }}><Tag id={a.data.course} /><span className="tiny" style={{ color: a.data.due < tk ? 'var(--warn)' : 'var(--muted)' }}>{relDay(a.data.due)}</span>{a.data.weight ? <span className="tiny sub">{a.data.weight}%</span> : null}</div>{(() => { const w = trainingClash(a.data.due, settings); return w ? <div className="tiny" style={{ color: 'var(--warn)' }}>⚠ {w}: start early</div> : null })()}</div>
         </div>)}{!openA.length && <div className="empty">Nothing due. Add assignments as they’re set.</div>}</div></div>
       <div className="card"><div className="row between"><h2>Exams & tests</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'exam' })}>+ Add</button></div>
         <div className="list">{upExams.map(e => <div className="li" key={e.id} style={{ cursor: 'pointer' }} onClick={() => setF({ kind: 'exam', item: e })}>
           <div className="t">{e.data.title || 'Exam'} <Tag id={e.data.course} /><div className="tiny sub">{relDay(e.data.date)}{e.data.time ? ` · ${e.data.time}` : ''}{e.data.venue ? ` · ${e.data.venue}` : ''}</div></div>
           <span className="chip">{daysBetween(today(), parseKey(e.data.date))}d</span></div>)}{!upExams.length && <div className="empty">No exams scheduled.</div>}</div></div>
+      <StudyPlanner />
       <div className="card" style={{ gridColumn: '1/-1' }}><div className="row between"><h2>Weekly timetable</h2><button className="btn ghost sm" onClick={() => setF({ kind: 'class' })}>+ Add class</button></div>
         {terms.length > 1 && <div style={{ marginBottom: 10 }}><Seg value={term} options={terms.map(([t]) => [t, t || 'Other'] as [string, string])} onChange={setTerm} /></div>}
         <p className="tiny sub" style={{ marginTop: -4 }}>{range ? `Repeats weekly, ${range}. ` : 'Classes repeat weekly. '}Faded slots are alternatives you’re not taking: tap one to switch to it.</p>

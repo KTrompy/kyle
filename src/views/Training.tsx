@@ -4,6 +4,7 @@ import { addDays, daysBetween, DOW, fmtDay, fmtMin, key, MON, parseKey, startOfW
 import { sessionsFor, weekInfo, weekSessions, Session, SPORT_LABEL, Sport } from '../plan'
 import { Log, LogModal, SessionRow } from '../log'
 import { Icon, sportColor } from '../ui'
+import { FullPlan, Progress } from './TrainingExtras'
 
 const PHASES = [['Base', 'Aerobic engine, technique, strength'], ['Build 1', 'Sweet spot, tempo, longer rides'], ['Build 2', 'Threshold work, bricks'], ['Peak', 'Race-specific efforts, rehearsals'], ['Taper', 'Freshen up'], ['Race week', 'Openers and race']]
 
@@ -63,8 +64,8 @@ export default function Training() {
       <div className="card"><h2>Recent activity</h2><div className="list">{recent.map(l => <div className="li" key={l.id} style={{ cursor: 'pointer' }} onClick={() => setLogFor({ l })}>
         <span className="dot" style={{ background: sportColor(l.data.sport) }} /><div className="t">{l.data.title}<div className="tiny sub">{fmtDay(parseKey(l.data.date))} · {fmtMin(l.data.minutes)}{l.data.km ? ` · ${l.data.km} ${l.data.sport === 'swim' ? 'm' : 'km'}` : ''}{l.data.rpe ? ` · RPE ${l.data.rpe}` : ''}</div></div></div>)}
         {!recent.length && <div className="empty">Log your first session from Today or the week above.</div>}</div></div>
-      <div className="card"><h2>Strength progress</h2><div className="list">{[...lifts].map(([n, v]) => <div className="li" key={n}><div className="t">{n}<div className="tiny sub">last {v.last} kg · best {v.best} kg</div></div>{v.last > v.first && <span className="chip accent">+{(v.last - v.first).toFixed(1).replace('.0', '')} kg</span>}</div>)}
-        {!lifts.size && <div className="empty">Weights you log in gym sessions show up here.</div>}</div></div>
+      <Progress />
+      <FullPlan />
     </div>
     {logFor && <LogModal session={logFor.s} existing={logFor.l} onClose={() => setLogFor(null)} />}
   </div>

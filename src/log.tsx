@@ -103,7 +103,7 @@ export function SessionRow({ s, log, onOpen }: { s: Session; log?: Item<Log>; on
         {!rest && (log ? <button className="chip accent" style={{ border: 0, cursor: 'pointer' }} onClick={onOpen}><span style={{ width: 14, lineHeight: 0 }}>{Icon.check}</span>Done</button>
           : <span className="row" style={{ gap: 6 }}>{canQuick && <button className="btn sm done-q" onClick={() => quick(s)} title="Log it exactly as planned">✓ Done</button>}<button className="btn sm" onClick={onOpen}>Log</button></span>)}
       </div>
-      <div className="meta">{rest ? 'Rest' : `${SPORT_LABEL[s.sport]} · ${fmtMin(s.minutes)}`}{log && ` · did ${fmtMin(log.data.minutes)}${log.data.km ? ` · ${log.data.km}${s.sport === 'swim' ? ' m' : ' km'}` : ''}`}</div>
+      <div className="meta">{rest ? 'Rest' : `${s.time ? s.time + ' · ' : ''}${SPORT_LABEL[s.sport]} · ${fmtMin(s.minutes)}`}{log && ` · did ${fmtMin(log.data.minutes)}${log.data.km ? ` · ${log.data.km}${s.sport === 'swim' ? ' m' : ' km'}` : ''}`}</div>
       <p>{s.detail}</p>
     </div>
   </div>
