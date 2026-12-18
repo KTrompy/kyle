@@ -636,3 +636,49 @@ html body{color:var(--ink);background:var(--bg)}
   .pop.sheet .prow .pv input[type=time]{width:84px;flex:none}
   .pop.sheet .prow .pv input::-webkit-calendar-picker-indicator{display:none}
 }
+/* phone calendar: toolbar icons, list, search, calendars */
+.mcal-ic{border:0;background:none;color:var(--accent);padding:5px;line-height:0;cursor:pointer;border-radius:8px;transition:background .2s,color .2s}
+.mcal-ic svg{width:23px;height:23px}
+.mcal-ic.on{background:var(--accent);color:#fff}
+.mcal-big{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:2px 2px 2px;color:var(--ink)}
+.mcal-big span{color:var(--accent);font-weight:600}
+.msearch{flex:1;display:flex;align-items:center;gap:6px;background:rgba(118,118,128,.24);border-radius:10px;height:36px;padding:0 8px;color:var(--muted)}
+.msearch svg{width:18px;height:18px;flex:none}
+.msearch input{flex:1;min-width:0;border:0;background:none;color:var(--ink);font:inherit;font-size:17px;outline:none;padding:0}
+.msearch button{border:0;background:rgba(142,142,147,.5);color:var(--mbg,#000);width:18px;height:18px;border-radius:99px;display:grid;place-items:center;padding:0}
+.msearch button svg{width:12px;height:12px}
+.mcal-head.search{animation:fadein .2s ease-out}
+.mlist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:30px;animation:calF .25s ease-out}
+.mlist section h4{position:sticky;top:0;z-index:2;margin:0;padding:10px 16px 6px;font-size:15px;font-weight:600;background:var(--mbg,var(--bg));display:flex;gap:8px;align-items:baseline;border-bottom:1px solid var(--line)}
+.mlist section h4 span{font-weight:400;color:var(--muted)}
+.mlist section h4.now{color:var(--accent)}
+.mli{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:var(--ink);font:inherit;text-align:left;padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+.mli:active{background:rgba(127,127,127,.15)}
+.mli i{width:4px;align-self:stretch;border-radius:3px;flex:none}
+.mli .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mli .t b{font-weight:500;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mli .t em{font-style:normal;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mli .tm{font-size:14px;text-align:right;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}
+.mli .tm small{color:var(--muted);font-size:13px}
+.mli.done .t b{text-decoration:line-through;opacity:.6}
+.mlist-empty{text-align:center;color:var(--muted);margin-top:60px}
+.calrows{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:rgba(127,127,127,.12)}
+.calrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.calrow:last-child{border-bottom:0}
+.calrow i{width:12px;height:12px;border-radius:99px;flex:none}
+.calrow span{flex:1}
+.calrow input{accent-color:#30d158;width:20px;height:20px}
+.tev.mk{animation:mkpop .28s cubic-bezier(.3,1.5,.5,1);box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:5}
+@keyframes mkpop{from{transform:scale(.92);opacity:.4}to{transform:none;opacity:1}}
+@media (max-width:760px){
+  .mcal .cal-body{touch-action:pan-y}
+  .mcal .cal-month{touch-action:none;will-change:transform}
+  .mcal .cal-grid{will-change:transform}
+  .mcal .mcal-strip{will-change:transform}
+  .mcal .cal-main{overflow:hidden}
+}
+@media (max-width:760px){
+  .mcal .cal-main{min-height:0}
+  .mcal .cal-month{grid-template-rows:auto repeat(6,minmax(0,1fr))}
+  .mcal-head.search .mcal-today{flex:none;padding-right:2px}
+}

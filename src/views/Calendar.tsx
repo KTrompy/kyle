@@ -8,9 +8,15 @@ import { useUni, UniEditor, Form, Klass } from './Uni'
 import { Proj, Step, StepEditor } from './Projects'
 import { haptic, holdTouch } from '../feel'
 
-type View = 'day' | 'week' | 'month'
+type View = 'day' | 'week' | 'month' | 'list'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
 type Ev = { item?: Item<CalItem>; id: string; cal: string; title: string; sub?: string; color: string; allDay: boolean; start: Date; end: Date; done?: boolean; session?: Session; log?: Item<Log>; clash?: boolean; klass?: Item<Klass>; uni?: Form; ext?: string; step?: { p: Item<Proj>; s: Step } }
+const sv = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+const SVG = {
+  list: sv('M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'),
+  search: sv('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4'),
+  cals: sv('M4 6h16v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 10h16M8 3v4M16 3v4'),
+}
 const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const sunday = (d: Date) => addDays(d, -d.getDay())
 const sameDay = (a: Date, b: Date) => key(a) === key(b)
@@ -63,6 +69,12 @@ export default function CalendarView() {
   const { settings, saveSettings, add, update } = useStore()
   const [view, setView] = useState<View>(innerWidth < 760 ? 'day' : 'week')
   const [sel, setSel] = useState<string | null>(null)
+  const [q, setQ] = useState<string | null>(null) // search text (null = not searching)
+  const [showCals, setShowCals] = useState(false)
+  const back = useRef<View>('day')
+  const mainRef = useRef<HTMLElement>(null)
+  const paged = useRef(0) // set while a swipe hands over to the next/previous day or week
+  const zoom = useRef<null | { kind: 'in'; r: DOMRect } | { kind: 'out' }>(null)
   const [anchor, setAnchor] = useState(today())
   const [dir, setDir] = useState(0)
   const [open, setOpen] = useState<Ev | null>(null)
@@ -74,7 +86,7 @@ export default function CalendarView() {
     setOpen(null); setDraft({ d: { title: innerWidth < 760 ? '' : 'New Event', start: toLocal(s), end: toLocal(e), allDay }, x, y })
   }
   const tapSlot = (ev: React.PointerEvent<HTMLDivElement>, d: Date, allDay = false) => {
-    if (ev.target !== ev.currentTarget) return
+    if (ev.target !== ev.currentTarget || swallowClick.current || pager.current?.lock === 1) return
     if (sel) { setSel(null); return }
     const r = ev.currentTarget.getBoundingClientRect(), hour = Math.floor((ev.clientY - r.top) / HOUR)
     const k = key(d) + ':' + (allDay ? 'ad' : hour), now = Date.now()
@@ -89,14 +101,17 @@ export default function CalendarView() {
   const days = view === 'day' ? [anchor] : view === 'week' ? Array.from({ length: 7 }, (_, i) => addDays(sunday(anchor), i)) : []
   const monthStart = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
   const gridStart = sunday(monthStart)
-  const from = view === 'month' ? gridStart : days[0], to = view === 'month' ? addDays(gridStart, 42) : addDays(days[days.length - 1], 1)
-  const hidden = new Set<string>()
-  const all = useCalEvents(from, to).filter(e => !hidden.has(e.cal))
+  const t0 = today()
+  const from = view === 'month' ? gridStart : view === 'list' ? (q ? addDays(t0, -30) : t0) : days[0]
+  const to = view === 'month' ? addDays(gridStart, 42) : view === 'list' ? addDays(t0, q ? 365 : 60) : addDays(days[days.length - 1], 1)
+  const hidden = new Set<string>(settings.hiddenCals || [])
+  const rawEvs = useCalEvents(from, to)
+  const all = rawEvs.filter(e => !hidden.has(e.cal))
 
   const go = (n: number) => { setDir(n); setAnchor(a => view === 'day' ? addDays(a, n) : view === 'week' ? addDays(a, 7 * n) : new Date(a.getFullYear(), a.getMonth() + n, 1)) }
   const goToday = () => { setDir(+today() > +anchor ? 1 : -1); setAnchor(today()) }
   const pick = (v: View) => { setDir(0); setView(v) }
-  const openDay = (d: Date) => { setDir(0); setAnchor(d); setView('day') }
+  const openDay = (d: Date, r?: DOMRect) => { setDir(0); setAnchor(d); if (r && innerWidth < 760) zoom.current = { kind: 'in', r }; setView('day') }
 
   const HOUR = mobile ? 50 : 60
   const scroller = useRef<HTMLDivElement>(null)
@@ -180,6 +195,38 @@ export default function CalendarView() {
     const a = el.animate([{ transform: el.style.transform, opacity: 1 }, { transform: `translate3d(${r.left}px,${r.top}px,0) rotate(0deg) scale(1)`, opacity: 1, offset: .85 }, { transform: `translate3d(${r.left}px,${r.top}px,0) scale(1)`, opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1.15)' })
     a.onfinish = a.oncancel = () => setFly(null)
   }
+  // press and hold on empty time (phone): a new event appears under the finger; drag down to make it longer, let go to fill it in
+  const mk = useRef<{ x: number; y: number; day: string; min: number; col: HTMLElement; timer?: number; live: boolean; moved: boolean } | null>(null)
+  const [mkD, setMkD] = useState<{ day: string; min: number; dur: number } | null>(null)
+  const mkRef = useRef(mkD); mkRef.current = mkD
+  const holdSlot = (ev: React.PointerEvent<HTMLDivElement>, d: Date) => {
+    if (!mobile || ev.pointerType === 'mouse' || ev.target !== ev.currentTarget || sel) return
+    const col = ev.currentTarget, r = col.getBoundingClientRect()
+    const min = Math.max(0, Math.min(24 * 60 - 60, Math.floor((ev.clientY - r.top) / HOUR * 4) * 15))
+    const m = { x: ev.clientX, y: ev.clientY, day: key(d), min, col, live: false, moved: false } as NonNullable<typeof mk.current>
+    mk.current = m
+    m.timer = window.setTimeout(() => { if (mk.current !== m || pager.current?.lock === 1) return; m.live = true; haptic('medium'); holdTouch(true); setMkD({ day: m.day, min, dur: 60 }) }, 420)
+  }
+  const mkMove = (x: number, y: number) => {
+    const m = mk.current!; if (!m.live) { if (Math.hypot(x - m.x, y - m.y) > 10) { clearTimeout(m.timer); mk.current = null } return }
+    if (!m.moved && Math.abs(y - m.y) < 12) return
+    m.moved = true
+    const r = m.col.getBoundingClientRect(), end = Math.max(m.min + 15, Math.min(24 * 60, Math.round((y - r.top) / HOUR * 4) * 15))
+    const cur = mkRef.current
+    if (!cur || cur.dur !== end - m.min) { setMkD({ day: m.day, min: m.min, dur: end - m.min }); haptic() }
+    const sc = scroller.current
+    if (sc) { const b = sc.getBoundingClientRect(); if (y > b.bottom - 40) sc.scrollTop += 12; else if (y < b.top + 40) sc.scrollTop -= 12 }
+  }
+  const mkEnd = () => {
+    const m = mk.current; mk.current = null; if (!m) return
+    clearTimeout(m.timer); if (!m.live) return
+    holdTouch(false)
+    const d = mkRef.current; setMkD(null)
+    swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 400); lastTap.current = { t: 0, k: '' }
+    if (!d) return
+    const s = parseKey(d.day); s.setMinutes(d.min); const e = new Date(+s + d.dur * 60000)
+    setOpen(null); setDraft({ d: { title: '', start: toLocal(s), end: toLocal(e) }, x: 0, y: 0 }); haptic()
+  }
   const startPress = (ev: React.PointerEvent, e: Ev, mode: Mode = 'move') => {
     if (!canDrag(e) || ev.button > 0) return
     if (mode === 'move' && ev.altKey && e.item) mode = 'copy'
@@ -225,8 +272,8 @@ export default function CalendarView() {
     }
     const pm = (ev: PointerEvent) => { if (ev.pointerType === 'mouse' || ev.pointerType === 'pen') mv(ev.clientX, ev.clientY) }
     const pu = (ev: PointerEvent) => { if (ev.pointerType === 'mouse' || ev.pointerType === 'pen' || !press.current?.touch) up() }
-    const tm = (ev: TouchEvent) => { const p = press.current; if (!p?.touch) return; if ((p.live || p.quick) && ev.cancelable) ev.preventDefault(); const t = ev.touches[0]; if (t) mv(t.clientX, t.clientY) }
-    const te = () => { if (press.current?.touch) up() }
+    const tm = (ev: TouchEvent) => { if (mk.current) { const t = ev.touches[0]; if (mk.current.live && ev.cancelable) ev.preventDefault(); if (t) mkMove(t.clientX, t.clientY); return } const p = press.current; if (!p?.touch) return; if ((p.live || p.quick) && ev.cancelable) ev.preventDefault(); const t = ev.touches[0]; if (t) mv(t.clientX, t.clientY) }
+    const te = () => { if (mk.current) mkEnd(); if (press.current?.touch) up() }
     addEventListener('pointermove', pm); addEventListener('pointerup', pu); addEventListener('pointercancel', pu)
     document.addEventListener('touchmove', tm, { passive: false }); document.addEventListener('touchend', te); document.addEventListener('touchcancel', te)
     return () => { removeEventListener('pointermove', pm); removeEventListener('pointerup', pu); removeEventListener('pointercancel', pu); document.removeEventListener('touchmove', tm); document.removeEventListener('touchend', te); document.removeEventListener('touchcancel', te) }
@@ -273,9 +320,95 @@ export default function CalendarView() {
   // keep the same hours in view when stepping between weeks/days (and while carrying an event across)
   useLayoutEffect(() => { const sc = scroller.current; if (!sc) return; sc.style.scrollBehavior = 'auto'; sc.scrollTop = scrollPos.current ?? Math.max(0, (days.some(d => sameDay(d, now)) ? now.getHours() - 1.5 : 6.5) * HOUR); sc.style.scrollBehavior = '' }, [view, key(days[0] || monthStart)])
 
+  // ---- phone: the day (or the week strip) follows your finger sideways, then glides on to the next one or springs back
+  const pager = useRef<{ x: number; y: number; kind: 'day' | 'week' | 'month'; el: HTMLElement; lock: number; dx: number; hist: { x: number; t: number }[] } | null>(null)
+  const viewRef = useRef(view); viewRef.current = view
+  const step = useRef<(kind: 'day' | 'week' | 'month', n: number) => void>(() => { })
+  step.current = (kind, n) => { paged.current = n; setSel(null); setDir(0); setAnchor(a => kind === 'month' ? new Date(a.getFullYear(), a.getMonth() + n, 1) : addDays(a, kind === 'week' ? 7 * n : n)) }
+  useEffect(() => {
+    const root = mainRef.current; if (!root || !mobile) return
+    const ts = (ev: TouchEvent) => {
+      pager.current = null
+      if (ev.touches.length !== 1 || dragRef.current || press.current?.live || press.current?.quick) return
+      const t = ev.target as HTMLElement, strip = t.closest('.mcal-strip') as HTMLElement | null
+      const body = viewRef.current === 'day' && t.closest('.cal-body, .cal-allday')
+      const month = viewRef.current === 'month' && t.closest('.cal-month') as HTMLElement | null
+      const el = strip || month || (body ? root.querySelector('.cal-grid') as HTMLElement : null); if (!el) return
+      const x = ev.touches[0].clientX, y = ev.touches[0].clientY
+      el.getAnimations().forEach(a => a.finish())
+      pager.current = { x, y, kind: strip ? 'week' : month ? 'month' : 'day', el, lock: 0, dx: 0, hist: [{ x, t: performance.now() }] }
+    }
+    const tmv = (ev: TouchEvent) => {
+      const g = pager.current, t = ev.touches[0]; if (!g || !t) return
+      if (dragRef.current || press.current?.live || press.current?.quick || mk.current?.live) { if (g.lock === 1) { g.el.style.transform = '' } pager.current = null; return }
+      const V = g.kind === 'month' // the month pages up and down
+      const dx = V ? t.clientY - g.y : t.clientX - g.x, dy = V ? t.clientX - g.x : t.clientY - g.y
+      if (!g.lock) {
+        if (Math.abs(dx) > Math.abs(dy) && ev.cancelable) ev.preventDefault()
+        if (Math.hypot(dx, dy) < 8) return
+        g.lock = Math.abs(dx) > Math.abs(dy) * 1.1 ? 1 : -1
+        if (g.lock === 1) { const p = press.current; if (p && !p.live) { clearTimeout(p.timer); press.current = null } if (mk.current && !mk.current.live) { clearTimeout(mk.current.timer); mk.current = null } }
+      }
+      if (g.lock !== 1) return
+      if (ev.cancelable) ev.preventDefault()
+      g.dx = dx; g.el.style.transform = V ? `translate3d(0,${dx}px,0)` : `translate3d(${dx}px,0,0)`
+      g.hist.push({ x: V ? t.clientY : t.clientX, t: performance.now() }); if (g.hist.length > 6) g.hist.shift()
+    }
+    const te = () => {
+      const g = pager.current; pager.current = null; if (!g || g.lock !== 1) return
+      swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 300)
+      const V = g.kind === 'month', tr = (n: number) => V ? `translate3d(0,${n}px,0)` : `translate3d(${n}px,0,0)`
+      const w = (V ? g.el.offsetHeight : g.el.offsetWidth) || innerWidth, h = g.hist, a = h[0], b = h[h.length - 1]
+      const v = b.t - a.t > 0 ? (b.x - a.x) / (b.t - a.t) : 0 // px per ms
+      const n = g.dx < -w * 0.28 || (v < -0.3 && g.dx < -20) ? 1 : g.dx > w * 0.28 || (v > 0.3 && g.dx > 20) ? -1 : 0
+      const from = tr(g.dx)
+      g.el.style.transform = ''
+      if (!n) { g.el.animate([{ transform: from }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,1.25,.35,1)' }); return }
+      const left = Math.max(60, Math.min(220, (w - Math.abs(g.dx)) / Math.max(0.6, Math.abs(v))))
+      const an = g.el.animate([{ transform: from }, { transform: tr(-n * w), opacity: V ? 0 : 1 }], { duration: left, easing: 'cubic-bezier(.25,.6,.45,1)', fill: 'forwards' })
+      an.onfinish = () => { step.current(g.kind, n); haptic(); requestAnimationFrame(() => an.cancel()) }
+    }
+    root.addEventListener('touchstart', ts, { passive: true }); root.addEventListener('touchmove', tmv, { passive: false }); root.addEventListener('touchend', te); root.addEventListener('touchcancel', te)
+    return () => { root.removeEventListener('touchstart', ts); root.removeEventListener('touchmove', tmv); root.removeEventListener('touchend', te); root.removeEventListener('touchcancel', te) }
+  }, [mobile])
+  // the new day/week slides in from the side the old one left by; the week strip follows when a day swipe crosses into another week
+  const weekK = key(sunday(anchor)), prevWeek = useRef(weekK), prevAnchor = useRef(anchor)
+  useLayoutEffect(() => {
+    const root = mainRef.current, n = paged.current; paged.current = 0
+    const wn = weekK === prevWeek.current ? 0 : +anchor > +prevAnchor.current ? 1 : -1
+    prevWeek.current = weekK; prevAnchor.current = anchor
+    if (!root || !mobile) return
+    const ease = 'cubic-bezier(.16,1,.3,1)'
+    if (n && view === 'month') { const g = root.querySelector('.cal-month') as HTMLElement | null; g?.animate([{ transform: `translate3d(0,${n * (g.offsetHeight * .5)}px,0)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: ease }) }
+    if (n && view === 'day') { const g = root.querySelector('.cal-grid') as HTMLElement | null; g?.animate([{ transform: `translate3d(${n * (g.offsetWidth || innerWidth)}px,0,0)` }, { transform: 'none' }], { duration: 380, easing: ease }) }
+    if (wn) { const st = root.querySelector('.mcal-strip') as HTMLElement | null; st?.animate([{ transform: `translate3d(${wn * (st.offsetWidth || innerWidth)}px,0,0)` }, { transform: 'none' }], { duration: 380, easing: ease }) }
+  }, [key(anchor)])
+  // month -> day zooms out of the tapped date; "‹ Month" zooms back into the month around the selected day
+  useLayoutEffect(() => {
+    const z = zoom.current; zoom.current = null
+    const root = mainRef.current; if (!z || !root) return
+    const ease = 'cubic-bezier(.2,.9,.25,1)'
+    if (z.kind === 'in' && view === 'day') {
+      const g = root.querySelector('.cal-grid') as HTMLElement | null; if (!g) return
+      const m = g.getBoundingClientRect(), r = z.r
+      const sx = r.width / m.width, sy = r.height / m.height, tx = r.left - m.left, ty = r.top - m.top
+      g.style.transformOrigin = '0 0'
+      const a = g.animate([{ transform: `translate(${tx}px,${ty}px) scale(${sx},${sy})`, opacity: 0, borderRadius: '14px' }, { opacity: 1, offset: .45 }, { transform: 'none', opacity: 1, borderRadius: '0' }], { duration: 440, easing: ease })
+      a.onfinish = a.oncancel = () => { g.style.transformOrigin = '' }
+      root.querySelector('.mcal-strip')?.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: ease })
+    }
+    if (z.kind === 'out' && view === 'month') {
+      const g = root.querySelector('.cal-month') as HTMLElement | null, c = root.querySelector(`[data-mc="${key(anchor)}"]`) as HTMLElement | null; if (!g || !c) return
+      const m = g.getBoundingClientRect(), r = c.getBoundingClientRect()
+      g.style.transformOrigin = `${r.left - m.left + r.width / 2}px ${r.top - m.top + r.height / 2}px`
+      const a = g.animate([{ transform: 'scale(2.6)', opacity: 0 }, { opacity: 1, offset: .5 }, { transform: 'none', opacity: 1 }], { duration: 440, easing: ease })
+      a.onfinish = a.oncancel = () => { g.style.transformOrigin = '' }
+    }
+  }, [view])
+
   const title = view === 'day' ? <><b>{anchor.getDate()} {MON[anchor.getMonth()]}</b> <span>{anchor.getFullYear()}</span></> : <><b>{['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(view === 'month' ? monthStart : days[3] || anchor).getMonth()]}</b> <span>{(view === 'month' ? monthStart : days[3] || anchor).getFullYear()}</span></>
-  const animKey = `${view}-${key(view === 'month' ? monthStart : days[0])}`
-  const anim = dir > 0 ? 'cal-in-r' : dir < 0 ? 'cal-in-l' : 'cal-in-f'
+  const animKey = `${view}-${key(view === "month" || !days[0] ? monthStart : days[0])}`
+  const anim = paged.current || zoom.current ? '' : dir > 0 ? 'cal-in-r' : dir < 0 ? 'cal-in-l' : 'cal-in-f'
 
   const Chip = ({ e }: { e: Ev }) => <button className={'cal-ad' + (e.done ? ' done' : '') + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }} title={e.title}>{e.done ? '✓ ' : ''}{e.title}</button>
 
@@ -283,21 +416,49 @@ export default function CalendarView() {
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
   const newEvt = (r?: DOMRect) => { const d = view === 'month' ? today() : anchor; startDraft(d, sameDay(d, new Date()) ? Math.min(22, new Date().getHours() + 1) : 9, r ? r.left - 300 : 0, r ? r.bottom + 8 : 0) }
-  const sw = useRef<{ x: number; y: number } | null>(null)
-  const swipe = (step: (n: number) => void) => ({
-    onTouchStart: (ev: React.TouchEvent) => { sw.current = { x: ev.touches[0].clientX, y: ev.touches[0].clientY } },
-    onTouchEnd: (ev: React.TouchEvent) => { const a = sw.current; sw.current = null; if (!a || press.current || dragRef.current) return; const t = ev.changedTouches[0], dx = t.clientX - a.x, dy = t.clientY - a.y; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) step(dx < 0 ? 1 : -1) },
-  })
+  const toMonth = () => { setSel(null); zoom.current = { kind: 'out' }; setDir(0); setView('month') }
+  const toggleList = () => { setSel(null); setQ(null); if (view === 'list') { setView(back.current) } else { back.current = view; setView('list') } }
+  const startSearch = () => { setSel(null); if (view !== 'list') back.current = view; setQ(''); setView('list') }
+  const endSearch = () => { setQ(null); setView(back.current) }
+  const tools = <><button className="mcal-ic" onClick={() => setShowCals(true)} aria-label="Calendars">{SVG.cals}</button>
+    <button className={'mcal-ic' + (view === 'list' && q === null ? ' on' : '')} onClick={toggleList} aria-label="List">{SVG.list}</button>
+    <button className="mcal-ic" onClick={startSearch} aria-label="Search">{SVG.search}</button>
+    <button className="mcal-plus" onClick={() => newEvt()} aria-label="New event">{Icon.plus}</button></>
   const setDay = (d: Date) => { setDir(+d > +anchor ? 1 : +d < +anchor ? -1 : 0); setAnchor(d); setSel(null) }
   const tapEv = (e: Ev) => { if (swallowClick.current) return; if (mobile && view === 'day' && !e.allDay && sel !== e.id && canDrag(e)) { setSel(e.id); haptic(); return } setSel(null); setOpen(e) }
+  // list / search: everything coming up, grouped by day
+  const listDays = (() => {
+    if (view !== 'list') return []
+    const ql = (q || '').trim().toLowerCase()
+    const evs = all.filter(e => !ql || (e.title + ' ' + (e.sub || '')).toLowerCase().includes(ql)).sort((a, b) => +a.start - +b.start || +b.allDay - +a.allDay)
+    const m = new Map<string, Ev[]>()
+    evs.forEach(e => { const k = key(+e.start < +from ? from : e.start); m.set(k, [...(m.get(k) || []), e]) })
+    return [...m.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1)
+  })()
+  const calRows = (() => {
+    const base: [string, string, string][] = [['training', 'Training plan', '#30d158'], ['classes', 'Classes', '#7c8ea6'], ['uni', 'Deadlines & exams', 'var(--warn)'], ['projects', 'Projects', '#bf5af2'], ['events', 'My events', '#0a84ff']]
+    const ext = new Map<string, string>()
+    rawEvs.forEach(e => { if (e.cal.startsWith('ext:') && !ext.has(e.cal)) ext.set(e.cal, e.color) });
+    (settings.hiddenCals || []).forEach(c => { if (c.startsWith('ext:') && !ext.has(c)) ext.set(c, '#8e8e93') })
+    return [...base, ...[...ext].map(([c, col]) => [c, c.slice(4) || 'Synced calendar', col] as [string, string, string])]
+  })()
+  const toggleCal = (c: string) => { const h = settings.hiddenCals || []; saveSettings({ hiddenCals: h.includes(c) ? h.filter(x => x !== c) : [...h, c] }); haptic() }
   return <div className={'cal' + (mobile ? ' mcal' : '')}>
     {(dragging ? drag : fly) && (() => { const f = (dragging ? drag : fly)!; return <div ref={flyRef} className={'cal-fly' + (f.allDay || view === 'month' ? ' chip' : '')} style={{ ['--c' as any]: f.e.color }}>
       <b>{f.mode === 'copy' ? '+ ' : ''}{f.e.title}</b>{!f.allDay && <span>{T(new Date(2000, 0, 1, 0, f.min))}</span>}</div> })()}
-    <section className="cal-main">
-      {mobile && view !== 'month' ? <header className="mcal-head">
-        <div className="mcal-top"><button className="mcal-back" onClick={() => { setSel(null); pick('month') }}>{Icon.left}{MONTHS[anchor.getMonth()]}</button><span className="grow" />
-          <button className="mcal-today" onClick={() => { goToday(); setSel(null) }}>Today</button><button className="mcal-plus" onClick={() => newEvt()} aria-label="New event">{Icon.plus}</button></div>
-        <div className="mcal-strip" {...swipe(n => { setDir(n); setAnchor(a => addDays(a, 7 * n)); setSel(null) })}>{Array.from({ length: 7 }, (_, i) => addDays(sunday(anchor), i)).map(d => <button key={key(d)} className={'msd' + (sameDay(d, anchor) ? ' sel' : '') + (sameDay(d, now) ? ' now' : '')} onClick={() => setDay(d)}><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></button>)}</div>
+    <section className="cal-main" ref={mainRef}>
+      {mobile && view === 'list' && q !== null ? <header className="mcal-head search">
+        <div className="mcal-top"><label className="msearch">{SVG.search}<input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Search" enterKeyHint="search" />{q && <button onClick={() => setQ('')} aria-label="Clear">{Icon.x}</button>}</label><button className="mcal-today" onClick={endSearch}>Cancel</button></div>
+      </header> : mobile && view === 'list' ? <header className="mcal-head">
+        <div className="mcal-top"><span className="grow" />{tools}</div>
+        <div className="mcal-big">Upcoming</div>
+      </header> : mobile && view === 'month' ? <header className="mcal-head">
+        <div className="mcal-top"><button className="mcal-today" style={{ paddingLeft: 0 }} onClick={() => { goToday(); setSel(null) }}>Today</button><span className="grow" />{tools}</div>
+        <div className="mcal-big">{MONTHS[monthStart.getMonth()]} <span>{monthStart.getFullYear()}</span></div>
+      </header> : mobile ? <header className="mcal-head">
+        <div className="mcal-top"><button className="mcal-back" onClick={toMonth}>{Icon.left}{MONTHS[anchor.getMonth()]}</button><span className="grow" />
+          <button className="mcal-today" onClick={() => { goToday(); setSel(null) }}>Today</button>{tools}</div>
+        <div className="mcal-strip">{Array.from({ length: 7 }, (_, i) => addDays(sunday(anchor), i)).map(d => <button key={key(d)} className={'msd' + (sameDay(d, anchor) ? ' sel' : '') + (sameDay(d, now) ? ' now' : '')} onClick={() => setDay(d)}><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></button>)}</div>
         <div className="mcal-date">{DAYS[anchor.getDay()]}&nbsp; {anchor.getDate()} {MONTHS[anchor.getMonth()]} {anchor.getFullYear()}</div>
       </header> :
       <header className="cal-head">
@@ -313,12 +474,17 @@ export default function CalendarView() {
         </div>
       </header>}
 
-      {view === 'month' ? <div key={animKey} className={'cal-month ' + anim}>
+      {view === 'list' ? <div className="mlist">
+        {listDays.length ? listDays.map(([k, evs]) => { const d = parseKey(k); return <section key={k}>
+          <h4 className={sameDay(d, now) ? 'now' : ''}>{sameDay(d, now) ? 'Today' : sameDay(d, addDays(now, 1)) ? 'Tomorrow' : DAYS[d.getDay()]}<span>{d.getDate()} {MONTHS[d.getMonth()]}{d.getFullYear() !== now.getFullYear() ? ' ' + d.getFullYear() : ''}</span></h4>
+          {evs.map(e => <button key={e.id} className={'mli' + (e.done ? ' done' : '')} onClick={() => { if (!swallowClick.current) setOpen(e) }}><i style={{ background: e.color }} /><span className="t"><b>{e.title}</b>{e.sub && <em>{e.sub}</em>}</span><span className="tm">{e.allDay ? 'all-day' : <>{T(e.start)}<small>{T(e.end)}</small></>}</span></button>)}
+        </section> }) : <p className="mlist-empty">{q ? `No events match “${q}”` : q === '' ? 'Type to search your calendar' : 'Nothing coming up'}</p>}
+      </div> : view === 'month' ? <div key={animKey} className={'cal-month ' + anim}>
         {DOW3.map(d => <div key={d} className="mh">{d}</div>)}
         {Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)).map(d => {
           const evs = all.filter(e => +e.start < +addDays(d, 1) && +e.end > +d).sort((a, b) => +b.allDay - +a.allDay || +a.start - +b.start)
           const max = mobile ? 2 : 3
-          return <div key={key(d)} data-mc={key(d)} className={'mc' + (d.getMonth() !== monthStart.getMonth() ? ' out' : '') + (drag && drag.day === key(d) && view === 'month' ? ' drop' : '')} onPointerUp={ev => { if (ev.target !== ev.currentTarget) return; const k = key(d) + ':m', t = Date.now(); const r = ev.currentTarget.getBoundingClientRect(); if (t - lastTap.current.t < 350 && lastTap.current.k === k) { lastTap.current = { t: 0, k: '' }; startDraft(d, 9, r.right, r.top) } else { lastTap.current = { t, k }; setTimeout(() => { if (lastTap.current.k === k && lastTap.current.t === t) openDay(d) }, 360) } }}>
+          return <div key={key(d)} data-mc={key(d)} className={'mc' + (d.getMonth() !== monthStart.getMonth() ? ' out' : '') + (drag && drag.day === key(d) && view === 'month' ? ' drop' : '')} onPointerUp={ev => { if (ev.target !== ev.currentTarget || swallowClick.current || pager.current?.lock === 1) return; const k = key(d) + ':m', t = Date.now(); const r = ev.currentTarget.getBoundingClientRect(); if (t - lastTap.current.t < 350 && lastTap.current.k === k) { lastTap.current = { t: 0, k: '' }; startDraft(d, 9, r.right, r.top) } else { lastTap.current = { t, k }; setTimeout(() => { if (lastTap.current.k === k && lastTap.current.t === t) openDay(d, r) }, mobile ? 0 : 360) } }}>
             <span className={'num' + (sameDay(d, now) ? ' now' : '')}>{d.getDate()}</span>
             {evs.slice(0, max).map(e => <button key={e.id} className={'mev' + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}><i />{!e.allDay && <em>{T(e.start)} </em>}{e.title}</button>)}
             {drag && view === 'month' && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="mev drag-ghost drag-slot" style={{ ['--c' as any]: drag.e.color }}><i />{drag.e.title}</span>}
@@ -332,13 +498,14 @@ export default function CalendarView() {
           {mobile && view === 'week' ? <><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></> : <><span className="d">{d.getDate()}</span> <span className="w">{DOW3[d.getDay()]}</span></>}
         </button>)}</div>
         <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.allDay && drag.day === key(d) && !(drag.e.allDay && drag.day === key(drag.e.start) && drag.mode !== 'copy') && <span className="cal-ad drag-ghost drag-slot" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
-        <div className="cal-body" ref={scroller} onScroll={e => { scrollPos.current = e.currentTarget.scrollTop }} {...(mobile && view === 'day' ? swipe(n => { go(n); setSel(null) }) : {})}>
+        <div className="cal-body" ref={scroller} onScroll={e => { scrollPos.current = e.currentTarget.scrollTop }}>
           <div className="cal-hours" style={{ height: HOUR * 24 }}>
             <div className="gut">{Array.from({ length: 23 }, (_, h) => <span key={h} style={{ top: (h + 1) * HOUR }}>{mobile ? `${String(h + 1).padStart(2, '0')}:00` : h12(h + 1)}</span>)}{mobile && days.some(d => sameDay(d, now)) && <b className="nowlbl" style={{ top: (now.getHours() + now.getMinutes() / 60) * HOUR }}>{T(now)}</b>}</div>
             {days.map(d => {
               const evs = layout(all.filter(e => !e.allDay && sameDay(e.start, d)))
               const isNow = sameDay(d, now)
-              return <div key={key(d)} className="col" data-col={key(d)} onPointerUp={ev => tapSlot(ev, d)}>
+              return <div key={key(d)} className="col" data-col={key(d)} onPointerDown={ev => holdSlot(ev, d)} onPointerUp={ev => tapSlot(ev, d)}>
+                {mkD && mkD.day === key(d) && <div className="tev ghost mk" style={{ top: mkD.min / 60 * HOUR, height: mkD.dur / 60 * HOUR - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>New Event</b><span>{T(new Date(2000, 0, 1, 0, mkD.min))} – {T(new Date(2000, 0, 1, 0, mkD.min + mkD.dur))}</span></div>}
                 {drag && !drag.allDay && drag.day === key(d) && <div className={'tev drag-ghost' + (isRz(drag.mode) ? '' : ' drag-slot')} style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.mode === 'copy' ? '+ ' : ''}{drag.e.title}</b><span>{T(new Date(2000, 0, 1, 0, drag.min))}{isRz(drag.mode) ? ` – ${T(new Date(2000, 0, 1, 0, drag.min + drag.dur))}` : ''}</span></div>}
                 {draft && !draft.d.allDay && !draft.item && sameDay(new Date(draft.d.start), d) && (() => { const s = new Date(draft.d.start), e = new Date(draft.d.end); return <div className="tev ghost" style={{ top: (s.getHours() + s.getMinutes() / 60) * HOUR, height: Math.max(20, (+e - +s) / 3600e3 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>{draft.d.title || 'New Event'}</b></div> })()}
                 {evs.map(({ e, col, cols }) => { const top = (e.start.getHours() + e.start.getMinutes() / 60) * HOUR, h = Math.max(HOUR / 2.4, (+e.end - +e.start) / 3600e3 * HOUR)
@@ -365,6 +532,10 @@ export default function CalendarView() {
     {open?.klass && <ClassModal e={open} onClose={() => setOpen(null)} onThisWeek={d => { setOpen(null); setDraft({ d, x: 0, y: 0 }) }} />}
     {open?.step && <StepEditor p={open.step.p} step={open.step.s} onClose={() => setOpen(null)} />}
     {open?.uni && <UniEditor f={open.uni} onClose={() => setOpen(null)} />}
+    {showCals && <Modal title="Calendars" onClose={() => setShowCals(false)}>
+      <div className="calrows">{calRows.map(([c, name, col]) => <label key={c} className="calrow"><i style={{ background: col }} /><span>{name}</span><input type="checkbox" {...{ switch: '' } as any} checked={!hidden.has(c)} onChange={() => toggleCal(c)} /></label>)}</div>
+      <p className="tiny sub" style={{ margin: '12px 0 0' }}>Hidden calendars disappear from every view until you switch them back on.</p>
+    </Modal>}
     {draft && <EventPopover init={draft.d} anchor={mobile || (!draft.x && !draft.y) ? null : { x: draft.x, y: draft.y }} onChange={d => setDraft(dr => dr && { ...dr, d })} onClose={() => setDraft(null)} />}
   </div>
 }

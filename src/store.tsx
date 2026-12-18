@@ -20,7 +20,7 @@ export type Settings = {
   raceName: string; raceDate: string; planStart: string; weeklyHours: number; restDay: number
   calendars: Calendar[]; habits: string[]; level: 'new' | 'some' | 'experienced'; theme: Theme; look: Theme; calHidden: string[]
   // per-session edits to the generated plan, keyed by session key; hiddenEvents: synced event ids hidden locally
-  moves?: Record<string, SessionEdit>; hiddenEvents?: string[]
+  moves?: Record<string, SessionEdit>; hiddenEvents?: string[]; hiddenCals?: string[]
   autoLook?: boolean; haptics?: boolean; studyHours?: number
   reminders?: Reminders; gcalOn?: boolean
 }
