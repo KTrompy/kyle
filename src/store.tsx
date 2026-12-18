@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react'
 import { supabase } from './supabase'
+import { prefersDark, setHaptics } from './feel'
 
 export type Item<T = any> = { id: string; kind: string; data: T; created_at: string; updated_at: string }
 type Ctx = {
@@ -10,14 +11,16 @@ type Ctx = {
   remove: (id: string) => Promise<void>
   settings: Settings; saveSettings: (p: Partial<Settings>) => Promise<void>
   error: string | null
+  look: Theme
 }
-export type Theme = 'night' | 'midnight' | 'clean' | 'sunrise'
+export type Theme = 'night' | 'day' | 'midnight' | 'clean' | 'sunrise'
 export type Calendar = { name: string; url: string; color: string; type: 'google' | 'uni' | 'other' }
 export type Settings = {
   raceName: string; raceDate: string; planStart: string; weeklyHours: number; restDay: number
   calendars: Calendar[]; habits: string[]; level: 'new' | 'some' | 'experienced'; theme: Theme; look: Theme; calHidden: string[]
   // per-session edits to the generated plan, keyed by session key; hiddenEvents: synced event ids hidden locally
   moves?: Record<string, SessionEdit>; hiddenEvents?: string[]
+  autoLook?: boolean; haptics?: boolean
 }
 export type SessionEdit = { date?: string; skip?: boolean; title?: string; minutes?: number; detail?: string }
 export const DEFAULT_SETTINGS: Settings = {
@@ -76,6 +79,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     else await add('settings', { ...DEFAULT_SETTINGS, ...p })
   }, [settingsItem, update, add])
 
-  useEffect(() => { document.documentElement.dataset.theme = settings.look; try { localStorage.setItem('look2', settings.look) } catch { } const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()) }, [settings.look])
-  return <C.Provider value={{ items, loading, of, add, update, remove, settings, saveSettings, error }}>{children}</C.Provider>
+  const [sysDark, setSysDark] = useState(prefersDark())
+  useEffect(() => { const m = matchMedia('(prefers-color-scheme: dark)'); const f = () => setSysDark(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  const look: Theme = settings.autoLook ? (sysDark ? 'night' : 'day') : settings.look
+  useEffect(() => { setHaptics(settings.haptics !== false) }, [settings.haptics])
+  useEffect(() => { document.documentElement.dataset.theme = look; try { localStorage.setItem('look2', look) } catch { } const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()) }, [look])
+  return <C.Provider value={{ items, loading, of, add, update, remove, settings, saveSettings, error, look }}>{children}</C.Provider>
 }

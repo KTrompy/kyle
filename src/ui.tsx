@@ -3,6 +3,7 @@ import { useStore, Calendar } from './store'
 import { addDays, key, parseKey, today } from './dates'
 import { CalEvent, fetchIcs, parseIcs } from './ical'
 import { isTrainingDay, Sport } from './plan'
+import { haptic, isDarkLook } from './feel'
 
 const P = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 export const Icon = {
@@ -18,6 +19,9 @@ export const Icon = {
   plus: P('M12 5v14M5 12h14'),
   left: P('M15 18l-6-6 6-6'), right: P('M9 18l6-6-6-6'),
   check: P('M20 6L9 17l-5-5'),
+  sun: P('M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4'),
+  moon: P('M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'),
+  bolt: P('M13 2L4 14h7l-1 8 9-12h-7z'),
   flame: <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c1 4-3 5-3 9a3 3 0 0 0 6 0c0-1-.5-2-1-3 3 1 5 4 5 7a7 7 0 0 1-14 0c0-6 7-8 7-13z" /></svg>,
 }
 export const sportColor = (s: Sport | string) => `var(--${s})`
@@ -62,6 +66,7 @@ export function useHabits() {
   }
   const toggle = async (name: string, d: string) => {
     const ex = logs.find(l => l.data.name === name && l.data.date === d)
+    haptic(ex ? 'light' : 'success')
     if (ex) await remove(ex.id); else await add('habit', { name, date: d })
   }
   return { habits: settings.habits, isDone, streak, best, toggle, logs }
@@ -115,4 +120,11 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   const i = Math.max(0, options.findIndex(o => o[0] === value))
   return <div className="seg2" style={{ ['--i' as any]: i, ['--n' as any]: options.length }}><span className="pill" />
     {options.map(([v, l]) => <button key={v} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</div>
+}
+
+export function LookToggle({ label = true }: { label?: boolean }) {
+  const { look, saveSettings } = useStore()
+  const dark = isDarkLook(look)
+  return <button className="nav look-tog" onClick={() => { haptic(); saveSettings({ autoLook: false, look: dark ? 'day' : 'night' }) }} aria-label={dark ? 'Switch to light' : 'Switch to dark'} title={dark ? 'Light mode' : 'Dark mode'}>
+    {dark ? Icon.sun : Icon.moon}{label && (dark ? 'Light mode' : 'Dark mode')}</button>
 }

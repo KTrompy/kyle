@@ -428,3 +428,89 @@ input[type=checkbox]{padding:0!important;width:20px!important;height:20px!import
 .drag-ghost{pointer-events:none;z-index:6;box-shadow:0 10px 28px rgba(0,0,0,.55),0 0 0 1.5px var(--c);transform:scale(1.03);transition:top .09s ease;animation:liftin .16s cubic-bezier(.3,1.4,.5,1) both}
 .cal-ad.drag-ghost{display:block}
 @keyframes liftin{from{transform:scale(1);opacity:.6}to{transform:scale(1.03);opacity:1}}
+
+/* ================= Day look: the light twin of Night ================= */
+[data-theme=day]{
+  --bg:#f5f5f7;--card:#ffffff;--cardline:#e5e5ea;--ink:#1c1c1e;--muted:#6e6e73;--faint:#aeaeb2;--line:#e5e5ea;--soft:#efeff4;
+  --accent:#ff3b30;--accent-ink:#fff;--accent-soft:rgba(255,59,48,.1);--hero:linear-gradient(135deg,#ffe4e1 0%,#ffffff 65%);--hero-ink:#1c1c1e;
+  --warn:#ff9500;--warn-soft:rgba(255,149,0,.12);--ok:#28a745;
+  --swim:#1a9fd6;--bike:#e0a800;--run:#ff5e3a;--gym:#a24fd6;--brick:#ff5e3a;--race:#ff3b30;--rest:#aeaeb2;
+  --r:14px;--shadow:0 1px 2px rgba(0,0,0,.04);color-scheme:light;
+}
+[data-theme=day] body{background:#f5f5f7}
+[data-theme=day] .side{background:#ececf0;border-right:1px solid #dcdce0}
+[data-theme=day] .side .nav{color:#3a3a3c;font-weight:500;border-radius:8px}
+[data-theme=day] .side .nav:hover{background:#e0e0e5}
+[data-theme=day] .side .nav.on{background:#dcdce1;color:#000}
+[data-theme=day] .side .nav.on svg,[data-theme=day] .tabbar .nav.on{color:var(--accent)}
+[data-theme=day] .tabbar{background:rgba(245,245,247,.88)}
+[data-theme=day] h1{font-weight:700;letter-spacing:-.02em}
+[data-theme=day] h2{color:#6e6e73;letter-spacing:.06em}
+[data-theme=day] input,[data-theme=day] select,[data-theme=day] textarea{background:#fff;border-color:#d8d8dd;border-radius:8px}
+[data-theme=day] input:focus,[data-theme=day] select:focus,[data-theme=day] textarea:focus{border-color:#0a84ff;box-shadow:0 0 0 3px rgba(10,132,255,.2)}
+[data-theme=day] .btn{background:#e9e9ee;border-color:transparent;color:#1c1c1e;border-radius:8px}
+[data-theme=day] .btn.primary{background:#e5484d;color:#fff;box-shadow:none}
+[data-theme=day] .btn.ghost{background:none;color:var(--accent)}
+[data-theme=day] .habit.on{background:var(--accent);border-color:var(--accent);color:#fff}
+[data-theme=day] .hero{border:1px solid #ffd2cd}
+[data-theme=day] .hero .track{background:rgba(0,0,0,.08)}[data-theme=day] .hero .track>div,[data-theme=day] .hero .phases div.cur{background:var(--accent)}
+[data-theme=day] .hero .phases div{background:rgba(0,0,0,.1)}[data-theme=day] .hero .phases div.past{background:rgba(255,59,48,.4)}
+[data-theme=day] .hero .tag{color:var(--accent);opacity:1}
+[data-theme=day] .chip.accent{background:var(--accent-soft);color:#c4271d}
+[data-theme=day] .logo{background:var(--accent)}
+[data-theme=day] .seg2{background:#e3e3e8}
+[data-theme=day] .theme-pick button.on{border-color:var(--accent)}
+
+/* calendar in the light look */
+.app.cal-dark.cal-light{--bg:#ffffff;--card:#ffffff;--cardline:#e5e5ea;--ink:#1c1c1e;--muted:#6e6e73;--faint:#aeaeb2;--line:#e6e6ea;--soft:#f2f2f7;
+  --accent:#ff3b30;--accent-soft:rgba(255,59,48,.1);--warn:#ff9500;--warn-soft:rgba(255,149,0,.12);
+  --swim:#1a9fd6;--bike:#e0a800;--run:#ff5e3a;--gym:#a24fd6;--brick:#ff5e3a;--race:#ff3b30;color-scheme:light}
+.app.cal-light .side{background:#ececf0;border-right-color:#dcdce0}
+.app.cal-light .cal-seg{background:#e3e3e8}.app.cal-light .cal-seg .pill{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.app.cal-light .cal-allday{border-bottom-color:#d1d1d6}
+.app.cal-light .tev{background:color-mix(in srgb,var(--c) 16%,#fff);color:color-mix(in srgb,var(--c) 55%,#000)}
+.app.cal-light .tev:hover{box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.app.cal-light .cal-ad{background:color-mix(in srgb,var(--c) 85%,#000)}
+.app.cal-light .cal-ad.done{background:color-mix(in srgb,var(--c) 18%,#fff);color:color-mix(in srgb,var(--c) 60%,#000)}
+.app.cal-light .mc:hover,.app.cal-light .mev:hover{background:#f2f2f7}
+.app.cal-light .nav.on{color:var(--accent)}
+.app.cal-light .drag-ghost{box-shadow:0 10px 28px rgba(0,0,0,.2),0 0 0 1.5px var(--c)}
+[data-theme=day] .pop,.app.cal-light .pop{background:#fff;color:#1c1c1e;border-color:#e5e5ea;box-shadow:0 24px 60px rgba(0,0,0,.18)}
+[data-theme=day] .pop input,[data-theme=day] .pop textarea{background:#f5f5f7;border-color:#e0e0e5;color:#1c1c1e}
+[data-theme=day] .prow{color:#3a3a3c}[data-theme=day] .prow .pv{color:#1c1c1e}
+[data-theme=day] .pbtns .pc{background:#e9e9ee;color:#1c1c1e}
+[data-theme=day] .sw{background:#d1d1d6}
+[data-theme=day] .modal{background:#fff;border:1px solid #e5e5ea}
+
+/* light/dark toggle in the sidebar */
+.side-foot{margin-top:auto;padding-top:12px}
+.look-tog svg{width:18px;height:18px}
+
+/* streak nudge + quick log */
+.nudge{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);background:var(--warn-soft);color:var(--ink);border-radius:var(--r);padding:12px 14px;margin-bottom:14px;cursor:pointer;font:inherit;animation:fadein .3s ease both}
+.nudge .fl{width:22px;line-height:0;color:var(--warn);flex:none;animation:flick 1.6s ease-in-out infinite}
+.nudge b{font-weight:650}.nudge .go{margin-left:auto;flex:none;font-weight:600;color:var(--warn);font-size:14px}
+@keyframes flick{0%,100%{transform:scale(1)}50%{transform:scale(1.12) rotate(-4deg)}}
+.qlog{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.qlog button{border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:10px;padding:10px 4px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;transition:transform .12s,filter .15s}
+.qlog button i{width:10px;height:10px;border-radius:99px;background:var(--c)}
+.qlog button:active{transform:scale(.94)}
+.btn.done-q{padding:4px 9px;font-size:12px}
+
+/* resize handle on timed calendar events */
+.tev .rz{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize;touch-action:none}
+.tev .rz::after{content:"";position:absolute;left:50%;bottom:2px;width:18px;height:3px;margin-left:-9px;border-radius:3px;background:currentColor;opacity:0;transition:opacity .15s}
+.tev:hover .rz::after{opacity:.5}
+@media (hover:none){.tev .rz{height:12px}.tev .rz::after{opacity:.35}}
+.cal-edge{position:absolute;top:0;bottom:0;width:36px;z-index:7;pointer-events:none;display:grid;place-items:center;color:var(--accent);opacity:0;transition:opacity .15s}
+.cal-edge.on{opacity:1;background:linear-gradient(to var(--d),transparent,color-mix(in srgb,var(--accent) 22%,transparent))}
+.cal-edge svg{width:22px;height:22px}
+.theme-pick .sw{width:auto;height:auto;background:none;border-radius:0;cursor:inherit}
+.form .three{grid-template-columns:minmax(0,2fr) minmax(0,.8fr) minmax(0,.9fr) minmax(0,1fr) 44px}
+.kgup{width:44px!important;font:600 11px Inter,system-ui,sans-serif;color:var(--accent)}
+.mob-only{display:none}
+@media (max-width:760px){.mob-only{display:inline-flex}.mob-only .look-tog{padding:6px;border:0;background:none;color:var(--muted);line-height:0}}
+.pdup{align-self:flex-start;border:0;background:none;color:#0a84ff;font:500 15px Inter,system-ui,sans-serif;padding:2px 6px;cursor:pointer}
+.pdup:active{opacity:.6}
+html body{color:var(--ink);background:var(--bg)}
+.habit .name>span{flex:none}

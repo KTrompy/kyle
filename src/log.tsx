@@ -3,14 +3,15 @@ import { useStore, Item } from './store'
 import { Modal, Icon, sportColor } from './ui'
 import { Session, Sport, SPORT_LABEL } from './plan'
 import { fmtMin, key, today } from './dates'
+import { haptic } from './feel'
 
 export type GymSet = { name: string; sets: string; reps: string; kg: string }
 export type Log = { date: string; sessionKey?: string; sport: Sport; title: string; minutes: number; km?: number; rpe?: number; notes?: string; lifts?: GymSet[] }
 
-export function LogModal({ session, existing, onClose, onSaved }: { session?: Session; existing?: Item<Log>; onClose: () => void; onSaved?: () => void }) {
+export function LogModal({ session, existing, sport: preset, onClose, onSaved }: { session?: Session; existing?: Item<Log>; sport?: Sport; onClose: () => void; onSaved?: () => void }) {
   const { add, update, remove, of } = useStore()
   const e = existing?.data
-  const [sport, setSport] = useState<Sport>(e?.sport || session?.sport || 'run')
+  const [sport, setSport] = useState<Sport>(e?.sport || session?.sport || preset || 'run')
   const [date, setDate] = useState(e?.date || session?.date || key(today()))
   const [minutes, setMinutes] = useState(String(e?.minutes ?? session?.minutes ?? ''))
   const [km, setKm] = useState(e?.km != null ? String(e.km) : '')
@@ -21,7 +22,9 @@ export function LogModal({ session, existing, onClose, onSaved }: { session?: Se
     const ls = of<Log>('log').filter(l => l.data.lifts?.some(x => x.name === name)).sort((a, b) => b.data.date.localeCompare(a.data.date))
     return ls[0]?.data.lifts?.find(x => x.name === name)?.kg || ''
   }
-  const [lifts, setLifts] = useState<GymSet[]>(e?.lifts || session?.exercises?.map(x => ({ name: x.name, sets: String(x.sets), reps: x.reps, kg: lastKg(x.name) })) || [{ name: '', sets: '3', reps: '8', kg: '' }])
+  // no plan to copy: start from the last gym workout logged
+  const lastGym = () => of<Log>('log').filter(l => l.data.lifts?.length).sort((a, b) => b.data.date.localeCompare(a.data.date))[0]?.data.lifts
+  const [lifts, setLifts] = useState<GymSet[]>(e?.lifts || session?.exercises?.map(x => ({ name: x.name, sets: String(x.sets), reps: x.reps, kg: lastKg(x.name) })) || lastGym()?.map(x => ({ ...x })) || [{ name: '', sets: '3', reps: '8', kg: '' }])
   const endurance = sport === 'swim' || sport === 'bike' || sport === 'run' || sport === 'brick'
   const unit = sport === 'swim' ? 'm' : 'km'
   const pace = () => {
@@ -34,6 +37,7 @@ export function LogModal({ session, existing, onClose, onSaved }: { session?: Se
     const data: Log = { date, sessionKey: e?.sessionKey || session?.key, sport, title: session?.title || e?.title || SPORT_LABEL[sport], minutes: Number(minutes) || 0, notes: notes || undefined, rpe: rpe ? Number(rpe) : undefined }
     if (endurance && km) data.km = Number(km)
     if (sport === 'gym') data.lifts = lifts.filter(l => l.name.trim())
+    haptic('success')
     if (existing) await update(existing.id, data); else await add('log', data)
     onSaved?.(); onClose()
   }
@@ -56,12 +60,13 @@ export function LogModal({ session, existing, onClose, onSaved }: { session?: Se
         <div className="f small sub" style={{ alignSelf: 'end', paddingBottom: 9 }}>{pace()}</div>
       </div>}
       {sport === 'gym' && <div>
-        <div className="three tiny sub" style={{ marginBottom: 4 }}><span>Exercise</span><span>Sets</span><span>Reps</span><span>kg</span></div>
+        <div className="three tiny sub" style={{ marginBottom: 4 }}><span>Exercise</span><span>Sets</span><span>Reps</span><span>kg</span><span /></div>
         <div className="stack" style={{ display: 'grid', gap: 6 }}>{lifts.map((l, i) => <div className="three" key={i}>
           <input value={l.name} onChange={e => setLift(i, { name: e.target.value })} placeholder="Exercise" />
           <input value={l.sets} onChange={e => setLift(i, { sets: e.target.value })} inputMode="numeric" />
           <input value={l.reps} onChange={e => setLift(i, { reps: e.target.value })} />
           <input value={l.kg} onChange={e => setLift(i, { kg: e.target.value })} inputMode="decimal" placeholder="kg" />
+          <button className="icon-btn kgup" onClick={() => setLift(i, { kg: String((parseFloat(l.kg) || 0) + 2.5) })} aria-label="Add 2.5 kg">+2.5</button>
         </div>)}</div>
         <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => setLifts(ls => [...ls, { name: '', sets: '3', reps: '8', kg: '' }])}>+ Add exercise</button>
       </div>}
@@ -74,15 +79,29 @@ export function LogModal({ session, existing, onClose, onSaved }: { session?: Se
   </Modal>
 }
 
+// one tap: log the session exactly as planned (gym copies the planned exercises with your last weights)
+export function useQuickLog() {
+  const { add, of } = useStore()
+  return async (s: Session) => {
+    haptic('success')
+    const lastKg = (name: string) => of<Log>('log').filter(l => l.data.lifts?.some(x => x.name === name)).sort((a, b) => b.data.date.localeCompare(a.data.date))[0]?.data.lifts?.find(x => x.name === name)?.kg || ''
+    const data: Log = { date: s.date, sessionKey: s.key, sport: s.sport, title: s.title, minutes: s.minutes }
+    if (s.exercises) data.lifts = s.exercises.map(x => ({ name: x.name, sets: String(x.sets), reps: x.reps, kg: lastKg(x.name) }))
+    return add('log', data)
+  }
+}
+
 export function SessionRow({ s, log, onOpen }: { s: Session; log?: Item<Log>; onOpen: () => void }) {
   const rest = s.sport === 'rest'
+  const quick = useQuickLog()
+  const canQuick = !rest && s.sport !== 'race' && s.date <= key(today())
   return <div className="session">
     <div className="bar" style={{ background: sportColor(s.sport) }} />
     <div className="grow">
       <div className="row between">
         <h3>{s.title}</h3>
         {!rest && (log ? <button className="chip accent" style={{ border: 0, cursor: 'pointer' }} onClick={onOpen}><span style={{ width: 14, lineHeight: 0 }}>{Icon.check}</span>Done</button>
-          : <button className="btn sm" onClick={onOpen}>Log</button>)}
+          : <span className="row" style={{ gap: 6 }}>{canQuick && <button className="btn sm done-q" onClick={() => quick(s)} title="Log it exactly as planned">✓ Done</button>}<button className="btn sm" onClick={onOpen}>Log</button></span>)}
       </div>
       <div className="meta">{rest ? 'Rest' : `${SPORT_LABEL[s.sport]} · ${fmtMin(s.minutes)}`}{log && ` · did ${fmtMin(log.data.minutes)}${log.data.km ? ` · ${log.data.km}${s.sport === 'swim' ? ' m' : ' km'}` : ''}`}</div>
       <p>{s.detail}</p>

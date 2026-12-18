@@ -3,11 +3,12 @@ import { useStore, Calendar } from '../store'
 import { supabase } from '../supabase'
 import { DOW } from '../dates'
 import { fetchIcs } from '../ical'
+import { haptic } from '../feel'
 
 const CAL_COLORS = { google: '#3d7ea6', uni: '#6a5c9c', other: '#8a6a4f' }
 
 export default function Settings() {
-  const { settings, saveSettings, add } = useStore()
+  const { settings, saveSettings, add, look } = useStore()
   const [cal, setCal] = useState<{ name: string; url: string; type: Calendar['type'] }>({ name: '', url: '', type: 'google' })
   const [msg, setMsg] = useState('')
   const [habit, setHabit] = useState('')
@@ -25,8 +26,12 @@ export default function Settings() {
   return <div>
     <div className="head"><h1>Settings</h1></div>
     <div className="grid">
-      <div className="card"><h2>Look</h2><div className="theme-pick" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>{([['night', 'Night', ['#1e1e1f', '#2c2c2e', '#ff453a']], ['midnight', 'Midnight', ['#0a0b0f', '#14161c', '#c8f560']], ['clean', 'Clean', ['#f4f5f8', '#ffffff', '#2f5bff']], ['sunrise', 'Sunrise', ['#fbf6f0', '#ffffff', '#ff5a1f']]] as const).map(([id, name, sw]) =>
-        <button key={id} className={settings.look === id ? 'on' : ''} onClick={() => saveSettings({ look: id })}><div className="sw">{sw.map(c => <span key={c} style={{ background: c }} />)}</div>{name}</button>)}</div></div>
+      <div className="card"><h2>Look</h2><div className="theme-pick" style={{ gridTemplateColumns: "repeat(auto-fill,minmax(92px,1fr))" }}>{([['night', 'Night', ['#1e1e1f', '#2c2c2e', '#ff453a']], ['day', 'Day', ['#f5f5f7', '#ffffff', '#ff3b30']], ['midnight', 'Midnight', ['#0a0b0f', '#14161c', '#c8f560']], ['clean', 'Clean', ['#f4f5f8', '#ffffff', '#2f5bff']], ['sunrise', 'Sunrise', ['#fbf6f0', '#ffffff', '#ff5a1f']]] as const).map(([id, name, sw]) =>
+        <button key={id} className={look === id && !settings.autoLook ? 'on' : ''} onClick={() => { haptic(); saveSettings({ look: id, autoLook: false }) }}><div className="sw">{sw.map(c => <span key={c} style={{ background: c }} />)}</div>{name}</button>)}</div>
+        <div className="list" style={{ marginTop: 10 }}>
+          <div className="li"><div className="t">Match my phone<div className="tiny sub">Night when your phone is in dark mode, Day when it’s light.</div></div><button className={'sw' + (settings.autoLook ? ' on' : '')} onClick={() => { haptic(); saveSettings({ autoLook: !settings.autoLook }) }} aria-label="Match my phone"><i /></button></div>
+          <div className="li"><div className="t">Haptics<div className="tiny sub">A small tap when you tick a habit, log a session or move an event. iPhone needs iOS 18 or later.</div></div><button className={'sw' + (settings.haptics !== false ? ' on' : '')} onClick={() => { const on = settings.haptics === false; saveSettings({ haptics: on }); if (on) setTimeout(() => haptic('medium'), 50) }} aria-label="Haptics"><i /></button></div>
+        </div></div>
       <div className="card"><h2>Race & training</h2><div className="form">
         <label className="f">Race<input value={settings.raceName} onChange={e => saveSettings({ raceName: e.target.value })} /></label>
         <div className="two"><label className="f">Race date<input type="date" value={settings.raceDate} onChange={e => e.target.value && saveSettings({ raceDate: e.target.value })} /></label>

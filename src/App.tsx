@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { StoreProvider, useStore } from './store'
-import { Icon } from './ui'
+import { Icon, LookToggle } from './ui'
+import { isDarkLook } from './feel'
 import { Boundary } from './Boundary'
 import Today from './views/Today'
 import CalendarView from './views/Calendar'
@@ -23,14 +24,14 @@ const TABS = [
 ]
 
 function Shell() {
-  const { loading, error } = useStore()
+  const { loading, error, look } = useStore()
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'calendar')
   useEffect(() => { const f = () => setTab(location.hash.slice(1) || 'calendar'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const go = (id: string) => { location.hash = id; window.scrollTo(0, 0) }
   const T = TABS.find(t => t.id === tab) || TABS[0]
-  return <div className={'app' + (T.id === 'calendar' ? ' cal-dark' : '')}>
+  return <div className={'app' + (T.id === 'calendar' ? ' cal-dark' + (isDarkLook(look) ? '' : ' cal-light') : '')}>
     <nav className="side"><div className="brand"><span className="logo">K</span>Kyle</div>
-      {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
+      {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}<div className="side-foot"><LookToggle /></div></nav>
     <main className="main page-in" key={T.id}>{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <Boundary key={T.id}><T.C /></Boundary>}</main>
     <nav className="tabbar">{TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
   </div>

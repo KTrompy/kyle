@@ -6,6 +6,7 @@ import { sessionsFor, Session, SPORT_LABEL } from '../plan'
 import { Log, LogModal } from '../log'
 import { useUni, UniEditor, Form, Klass } from './Uni'
 import { Proj, Step, StepEditor } from './Projects'
+import { haptic } from '../feel'
 
 type View = 'day' | 'week' | 'month'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
@@ -98,33 +99,48 @@ export default function CalendarView() {
   const scroller = useRef<HTMLDivElement>(null)
 
   // ---- press-and-drag to move events (mouse: drag after a few px; touch: long-press to pick up). Snaps to 15 min.
-  type Drag = { e: Ev; day: string; min: number; dur: number }
+  type Mode = 'move' | 'resize' | 'copy'
+  type Drag = { e: Ev; day: string; min: number; dur: number; mode: Mode }
   const [drag, setDrag] = useState<Drag | null>(null)
-  const press = useRef<{ e: Ev; x: number; y: number; off: number; touch: boolean; live: boolean; timer?: number } | null>(null)
+  const press = useRef<{ e: Ev; x: number; y: number; off: number; touch: boolean; live: boolean; timer?: number; mode: Mode } | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [edge, setEdge] = useState(0)
+  const edgeT = useRef<{ dir: number; timer?: number; x: number; y: number }>({ dir: 0, x: 0, y: 0 })
   const dragRef = useRef<Drag | null>(null); dragRef.current = drag
   const swallowClick = useRef(false)
   const canDrag = (e: Ev) => !!(e.item || e.klass || e.uni || e.session || e.step)
+  const canResize = (e: Ev) => !e.allDay && !!(e.item || e.klass)
   const minsOf = (d: Date) => d.getHours() * 60 + d.getMinutes()
   const hit = (x: number, y: number, allDay: boolean) => document.elementsFromPoint(x, y).find(el => (el as HTMLElement).dataset[allDay ? 'adc' : 'col']) as HTMLElement | undefined
   const moveTo = (x: number, y: number) => {
     const p = press.current; if (!p) return
+    if (p.mode === 'resize') {
+      const col = document.querySelector(`[data-col="${key(p.e.start)}"]`) as HTMLElement | null; if (!col) return
+      const r = col.getBoundingClientRect(), st = minsOf(p.e.start)
+      const end = Math.max(st + 15, Math.min(24 * 60, Math.round((y - r.top) / HOUR * 60 / 15) * 15))
+      const cur = dragRef.current
+      if (!cur || cur.dur !== end - st) { setDrag({ e: p.e, day: key(p.e.start), min: st, dur: end - st, mode: 'resize' }); if (cur) haptic() }
+      return
+    }
     const el = hit(x, y, p.e.allDay); if (!el) return
     const dur = p.e.allDay ? 0 : Math.round((+p.e.end - +p.e.start) / 60000)
     let min = 0
     if (!p.e.allDay) { const r = el.getBoundingClientRect(); min = Math.round(((y - r.top) / HOUR * 60 - p.off) / 15) * 15; min = Math.max(0, Math.min(24 * 60 - Math.max(15, dur), min)) }
     const day = el.dataset[p.e.allDay ? 'adc' : 'col']!
     const cur = dragRef.current
-    if (!cur || cur.day !== day || cur.min !== min) setDrag({ e: p.e, day, min, dur })
+    if (!cur || cur.day !== day || cur.min !== min) setDrag({ e: p.e, day, min, dur, mode: p.mode })
     const sc = scroller.current
     if (sc && !p.e.allDay) { const r = sc.getBoundingClientRect(); if (y < r.top + 40) sc.scrollTop -= 14; else if (y > r.bottom - 40) sc.scrollTop += 14 }
   }
-  const startPress = (ev: React.PointerEvent, e: Ev) => {
+  const startPress = (ev: React.PointerEvent, e: Ev, mode: Mode = 'move') => {
     if (!canDrag(e) || ev.button > 0) return
+    if (mode === 'move' && ev.altKey && e.item) mode = 'copy'
+    if (mode === 'resize') { ev.stopPropagation(); press.current = { e, x: ev.clientX, y: ev.clientY, off: 0, touch: ev.pointerType !== 'mouse', live: true, mode }; haptic(); return }
     let off = 0
     if (!e.allDay) { const col = (ev.currentTarget as HTMLElement).parentElement!.getBoundingClientRect(); off = (ev.clientY - col.top) / HOUR * 60 - minsOf(e.start) }
-    const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false } as NonNullable<typeof press.current>
+    const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false, mode } as NonNullable<typeof press.current>
     press.current = p
-    if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; navigator.vibrate?.(12); moveTo(p.x, p.y) } }, 380)
+    if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; haptic('medium'); moveTo(p.x, p.y) } }, 380)
   }
   useEffect(() => {
     const mv = (ev: PointerEvent) => {
@@ -132,23 +148,45 @@ export default function CalendarView() {
       const far = Math.hypot(ev.clientX - p.x, ev.clientY - p.y)
       if (!p.live) { if (p.touch) { if (far > 8) { clearTimeout(p.timer); press.current = null } return } if (far < 5) return; p.live = true }
       moveTo(ev.clientX, ev.clientY)
+      // hold an event at the left/right edge to carry it into the previous/next week (or day)
+      const g = gridRef.current?.getBoundingClientRect(), E = edgeT.current
+      E.x = ev.clientX; E.y = ev.clientY
+      const gut = mobile ? 44 : 64
+      const dirNow = !g || p.mode === 'resize' || view === 'month' ? 0 : ev.clientX < g.left + gut ? -1 : ev.clientX > g.right - 30 ? 1 : 0
+      if (dirNow !== E.dir) {
+        clearTimeout(E.timer); E.dir = dirNow; setEdge(dirNow)
+        const arm = () => { E.timer = window.setTimeout(() => { if (!press.current || E.dir !== dirNow) return; go(dirNow); haptic('medium'); setTimeout(() => moveTo(E.x, E.y), 80); arm() }, 650) }
+        if (dirNow) arm()
+      }
     }
     const up = () => {
+      const E = edgeT.current; clearTimeout(E.timer); if (E.dir) { E.dir = 0; setEdge(0) }
       const p = press.current; press.current = null; if (!p) return
       clearTimeout(p.timer)
       const d = dragRef.current; setDrag(null)
       if (!p.live) return
       swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 60)
-      if (d) commit(d)
+      if (d) { commit(d); haptic() }
     }
     const tm = (ev: TouchEvent) => { if (press.current?.live) ev.preventDefault() }
     addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up)
     document.addEventListener('touchmove', tm, { passive: false })
     return () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.removeEventListener('touchmove', tm) }
   })
-  const commit = ({ e, day, min, dur }: Drag) => {
+  const commit = ({ e, day, min, dur, mode }: Drag) => {
     const d0 = parseKey(day), s = new Date(d0); s.setMinutes(min); const en = new Date(+s + dur * 60000)
     const hhmm = (x: Date) => `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`
+    if (mode === 'resize') {
+      if (dur === Math.round((+e.end - +e.start) / 60000)) return
+      if (e.item) update(e.item.id, { end: toLocal(en) })
+      else if (e.klass) { update(e.klass.id, { skip: [...(e.klass.data.skip || []), key(e.start)] }); add('event', { title: e.title.replace(/^⚠ /, ''), location: e.klass.data.venue, start: toLocal(e.start), end: toLocal(en) }) }
+      return
+    }
+    if (mode === 'copy' && e.item) {
+      const len = +new Date(e.item.data.end) - +new Date(e.item.data.start)
+      const ns = e.allDay ? (() => { const x = new Date(d0); x.setHours(new Date(e.item!.data.start).getHours(), new Date(e.item!.data.start).getMinutes()); return x })() : s
+      add('event', { ...e.item.data, start: toLocal(ns), end: toLocal(new Date(+ns + len)) }); return
+    }
     if (!e.allDay && day === key(e.start) && min === minsOf(e.start)) return
     if (e.allDay && day === key(e.start)) return
     if (e.item) {
@@ -169,7 +207,10 @@ export default function CalendarView() {
       update(p.id, { steps: p.data.steps.map(x => x.id === st.id ? { ...x, due: day } : x) })
     }
   }
-  useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = Math.max(0, (days.some(d => sameDay(d, now)) ? now.getHours() - 1.5 : 6.5) * HOUR) }, [view])
+  const scrollPos = useRef<number | null>(null)
+  useLayoutEffect(() => { scrollPos.current = null }, [view])
+  // keep the same hours in view when stepping between weeks/days (and while carrying an event across)
+  useLayoutEffect(() => { const sc = scroller.current; if (!sc) return; sc.style.scrollBehavior = 'auto'; sc.scrollTop = scrollPos.current ?? Math.max(0, (days.some(d => sameDay(d, now)) ? now.getHours() - 1.5 : 6.5) * HOUR); sc.style.scrollBehavior = '' }, [view, key(days[0] || monthStart)])
 
   const title = view === 'day' ? <><b>{anchor.getDate()} {MON[anchor.getMonth()]}</b> <span>{anchor.getFullYear()}</span></> : <><b>{['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][(view === 'month' ? monthStart : days[3] || anchor).getMonth()]}</b> <span>{(view === 'month' ? monthStart : days[3] || anchor).getFullYear()}</span></>
   const animKey = `${view}-${key(view === 'month' ? monthStart : days[0])}`
@@ -203,23 +244,25 @@ export default function CalendarView() {
             {evs.length > max && <span className="more">{evs.length - max} more</span>}
           </div>
         })}
-      </div> : <div key={animKey} className={'cal-grid ' + anim} style={{ ['--n' as any]: days.length, ['--h' as any]: HOUR + 'px' }}>
+      </div> : <div key={animKey} ref={gridRef} className={'cal-grid ' + anim} style={{ ['--n' as any]: days.length, ['--h' as any]: HOUR + 'px', position: 'relative' }}>
+        <div className={'cal-edge' + (edge < 0 ? ' on' : '')} style={{ left: 0, ['--d' as any]: 'left' }}>{Icon.left}</div>
+        <div className={'cal-edge' + (edge > 0 ? ' on' : '')} style={{ right: 0, ['--d' as any]: 'right' }}>{Icon.right}</div>
         <div className="cal-dh"><div className="gut" />{days.map(d => <button key={key(d)} className={'dh' + (sameDay(d, now) ? ' now' : '')} onClick={() => view === 'week' && openDay(d)}>
           {mobile && view === 'week' ? <><span className="w">{DOW3[d.getDay()][0]}</span><span className="d">{d.getDate()}</span></> : <><span className="d">{d.getDate()}</span> <span className="w">{DOW3[d.getDay()]}</span></>}
         </button>)}</div>
         <div className="cal-allday"><div className="gut">all-day</div>{days.map(d => <div key={key(d)} className="adc" data-adc={key(d)} onPointerUp={ev => tapSlot(ev, d, true)}>{all.filter(e => e.allDay && sameDay(e.start, d)).map(e => <Chip key={e.id} e={e} />)}{drag?.e.allDay && drag.day === key(d) && drag.day !== key(drag.e.start) && <span className="cal-ad drag-ghost" style={{ ['--c' as any]: drag.e.color }}>{drag.e.title}</span>}</div>)}</div>
-        <div className="cal-body" ref={scroller}>
+        <div className="cal-body" ref={scroller} onScroll={e => { scrollPos.current = e.currentTarget.scrollTop }}>
           <div className="cal-hours" style={{ height: HOUR * 24 }}>
             <div className="gut">{Array.from({ length: 23 }, (_, h) => <span key={h} style={{ top: (h + 1) * HOUR }}>{h12(h + 1)}</span>)}</div>
             {days.map(d => {
               const evs = layout(all.filter(e => !e.allDay && sameDay(e.start, d)))
               const isNow = sameDay(d, now)
               return <div key={key(d)} className="col" data-col={key(d)} onPointerUp={ev => tapSlot(ev, d)}>
-                {drag && !drag.e.allDay && drag.day === key(d) && <div className="tev drag-ghost" style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}</span></div>}
+                {drag && !drag.e.allDay && drag.day === key(d) && <div className="tev drag-ghost" style={{ top: drag.min / 60 * HOUR, height: Math.max(HOUR / 2.4, drag.dur / 60 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: drag.e.color }}><b>{drag.mode === 'copy' ? '+ ' : ''}{drag.e.title}</b><span>{tm(new Date(2000, 0, 1, 0, drag.min))}{drag.mode === 'resize' ? ` – ${tm(new Date(2000, 0, 1, 0, drag.min + drag.dur))}` : ''}</span></div>}
                 {draft && !draft.d.allDay && !draft.item && sameDay(new Date(draft.d.start), d) && (() => { const s = new Date(draft.d.start), e = new Date(draft.d.end); return <div className="tev ghost" style={{ top: (s.getHours() + s.getMinutes() / 60) * HOUR, height: Math.max(20, (+e - +s) / 3600e3 * HOUR) - 2, left: 2, width: 'calc(100% - 4px)', ['--c' as any]: '#0a84ff' }}><b>{draft.d.title || 'New Event'}</b></div> })()}
                 {evs.map(({ e, col, cols }) => { const top = (e.start.getHours() + e.start.getMinutes() / 60) * HOUR, h = Math.max(HOUR / 2.4, (+e.end - +e.start) / 3600e3 * HOUR)
-                  return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '') + (drag?.e.id === e.id ? ' lifted' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}>
-                    <b>{e.title}</b>{h > 34 && <span>{tm(e.start)}{e.sub ? ` · ${e.sub}` : ''}</span>}</button> })}
+                  return <button key={e.id} className={'tev' + (e.clash ? ' clash' : '') + (drag?.e.id === e.id && drag.mode !== 'copy' ? ' lifted' : '')} style={{ top, height: h - 2, left: `calc(${col / cols * 100}% + 2px)`, width: `calc(${100 / cols}% - 4px)`, ['--c' as any]: e.color }} onPointerDown={ev => startPress(ev, e)} onClick={ev => { ev.stopPropagation(); if (!swallowClick.current) setOpen(e) }}>
+                    <b>{e.title}</b>{h > 34 && <span>{tm(e.start)}{e.sub ? ` · ${e.sub}` : ''}</span>}{canResize(e) && <span className="rz" onPointerDown={ev => startPress(ev, e, 'resize')} onClick={ev => ev.stopPropagation()} />}</button> })}
                 {isNow && <div className="nowline" style={{ top: (now.getHours() + now.getMinutes() / 60) * HOUR }}><i /></div>}
               </div>
             })}
@@ -228,7 +271,7 @@ export default function CalendarView() {
       </div>}
     </section>
 
-    {open && open.item && <EventPopover key={open.id} item={open.item} init={open.item.data} anchor={null} onClose={() => setOpen(null)} />}
+    {open && open.item && <EventPopover key={open.id} item={open.item} init={open.item.data} anchor={null} onClose={() => setOpen(null)} onDuplicate={it => setTimeout(() => setOpen({ item: it, id: it.id, cal: 'events', title: it.data.title, color: '#0a84ff', allDay: !!it.data.allDay, start: new Date(it.data.start), end: new Date(it.data.end) }), 180)} />}
     {open && open.ext !== undefined && <Modal title={open.title} onClose={() => setOpen(null)}>
       <When e={open} />
       {open.sub && <p className="small" style={{ margin: '0 0 10px' }}>{open.sub}</p>}
@@ -243,7 +286,7 @@ export default function CalendarView() {
   </div>
 }
 
-function EventPopover({ item, init, anchor, onClose, onChange }: { item?: Item<CalItem>; init: CalItem; anchor: { x: number; y: number } | null; onClose: () => void; onChange?: (d: CalItem) => void }) {
+function EventPopover({ item, init, anchor, onClose, onChange, onDuplicate }: { item?: Item<CalItem>; init: CalItem; anchor: { x: number; y: number } | null; onClose: () => void; onChange?: (d: CalItem) => void; onDuplicate?: (it: Item<CalItem>) => void }) {
   const { add, update, remove } = useStore()
   const [d, setD] = useState<CalItem>(init)
   const [closing, setClosing] = useState(false)
@@ -266,6 +309,7 @@ function EventPopover({ item, init, anchor, onClose, onChange }: { item?: Item<C
       <div className="prow"><span>Starts</span><span className="pv"><input type="date" value={datePart(d.start)} onChange={e => e.target.value && set({ start: e.target.value + 'T' + timePart(d.start) })} />{!d.allDay && <input type="time" value={timePart(d.start)} onChange={e => e.target.value && set({ start: datePart(d.start) + 'T' + e.target.value })} />}</span></div>
       <div className="prow"><span>Ends</span><span className="pv"><input type="date" value={datePart(d.end)} onChange={e => e.target.value && set({ end: e.target.value + 'T' + timePart(d.end) })} />{!d.allDay && <input type="time" value={timePart(d.end)} onChange={e => e.target.value && set({ end: datePart(d.end) + 'T' + e.target.value })} />}</span></div>
       <textarea rows={2} value={d.notes || ''} onChange={e => set({ notes: e.target.value })} placeholder="Notes" />
+      {item && onDuplicate && <button className="pdup" onClick={async () => { const it = await add('event', { ...d, title: d.title.trim() || 'New Event' }); if (it) { haptic(); close(); onDuplicate(it as Item<CalItem>) } }}>Duplicate</button>}
       <div className="pbtns">{item ? <button className="pc" onClick={async () => { await remove(item.id); close() }}>Delete</button> : <button className="pc" onClick={close}>Cancel</button>}<button className="pa" onClick={save}>{item ? 'Save' : 'Add'}</button></div>
     </div>
   </div>

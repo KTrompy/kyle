@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useStore, Item } from '../store'
 import { addDays, daysBetween, DOW, fmtDay, fmtTime, key, parseKey, startOfWeek, today } from '../dates'
-import { eventsOn, HabitRow, useEvents, sportColor, Seg } from '../ui'
-import { sessionsFor, weekInfo, Session } from '../plan'
+import { eventsOn, HabitRow, useEvents, sportColor, Seg, useHabits, Icon, LookToggle } from '../ui'
+import { sessionsFor, weekInfo, Session, Sport, SPORT_LABEL } from '../plan'
 import { Log, LogModal, SessionRow } from '../log'
 import { useUni, Assignment, Exam } from './Uni'
 
@@ -28,19 +28,45 @@ export function Countdown() {
   return <span className="chip accent" title={settings.raceName}>{n} days to {settings.raceName.replace('IRONMAN ', '')}{w ? ` · ${w.phase}${w.recovery ? ' (recovery)' : ''}` : ''}</span>
 }
 
+// evening nudge: the habit streak most at risk of breaking tonight
+export function StreakNudge({ onTraining }: { onTraining: () => void }) {
+  const { habits, isDone, streak, toggle } = useHabits()
+  const { settings } = useStore()
+  const h = new Date().getHours(), tk = key(today())
+  if (h < 16) return null
+  const trainToday = sessionsFor(today(), settings).some(x => x.sport !== 'rest' && x.sport !== 'race')
+  const open = habits.filter(n => !isDone(n, tk) && (n !== 'Training' || trainToday)).map(n => ({ n, s: streak(n) })).sort((a, b) => b.s - a.s)
+  const top = open.find(x => x.s > 0) || (h >= 19 ? open[0] : undefined)
+  if (!top) return null
+  const others = open.filter(x => x !== top && x.s > 0).length
+  return <button className="nudge" onClick={() => top.n === 'Training' ? onTraining() : toggle(top.n, tk)}>
+    <span className="fl">{Icon.flame}</span>
+    <span>{top.s > 0 ? <><b>Your {top.s}-day {top.n} streak ends tonight.</b> {top.n === 'Training' ? 'Log today’s session to keep it.' : 'Tap to tick it off.'}</> : <><b>{top.n} isn’t done yet today.</b> Start a new streak tonight.</>}
+      {others > 0 && <span className="tiny sub"> {others} other streak{others > 1 ? 's' : ''} still open.</span>}</span>
+    <span className="go">{top.n === 'Training' ? 'Log' : 'Done'}</span>
+  </button>
+}
+
+export function QuickLog({ onPick }: { onPick: (s: Sport) => void }) {
+  return <div className="card"><h2>Quick log</h2><div className="qlog">{(['swim', 'bike', 'run', 'gym'] as Sport[]).map(sp => <button key={sp} style={{ ['--c' as any]: sportColor(sp) }} onClick={() => onPick(sp)}><i />{SPORT_LABEL[sp]}</button>)}</div>
+    <div className="tiny sub" style={{ marginTop: 8 }}>For anything off-plan. Gym starts from your last workout’s weights.</div></div>
+}
+
 export default function Today() {
   const { of, settings } = useStore()
   const [mode, setMode] = useState<'day' | 'week'>('day')
   const setM = (m: 'day' | 'week') => setMode(m)
-  const [logFor, setLogFor] = useState<{ s?: Session; l?: Item<Log> } | null>(null)
+  const [logFor, setLogFor] = useState<{ s?: Session; l?: Item<Log>; sport?: Sport } | null>(null)
   const t0 = today(), ws = startOfWeek(t0)
   const { events, errors } = useEvents(addDays(ws, -1), addDays(ws, 15))
   const { classesOn, clashesOn, course, assignments, exams } = useUni()
+  const mine = of<{ title: string; location?: string; start: string; end: string; allDay?: boolean }>('event')
   const logs = of<Log>('log')
   const logOf = (s: Session) => logs.find(l => l.data.sessionKey === s.key)
   const tk = key(t0)
 
   const agenda = (d: Date) => [
+    ...mine.filter(m => m.data.start.slice(0, 10) <= key(d) && m.data.end.slice(0, 10) >= key(d) && !(m.data.end.slice(0, 10) === key(d) && m.data.end.slice(11) === '00:00' && m.data.start.slice(0, 10) !== key(d))).map(m => ({ id: m.id, time: m.data.allDay ? 'All day' : `${m.data.start.slice(11, 16)}–${m.data.end.slice(11, 16)}`, sort: m.data.allDay ? '00' : m.data.start.slice(11, 16), title: m.data.title, sub: m.data.location || '', color: '#0a84ff' })),
     ...eventsOn(events, d).map(e => ({ id: e.id, time: e.allDay ? 'All day' : `${fmtTime(e.start)}–${fmtTime(e.end)}`, sort: e.allDay ? '00' : fmtTime(e.start), title: e.title, sub: [e.location, e.cal].filter(Boolean).join(' · '), color: e.color })),
     ...(() => { const cl = clashesOn(d); return classesOn(d).map(c => { const co = course(c.data.course), x = cl.get(c.id); return { id: c.id, time: `${c.data.start}–${c.data.end}`, sort: c.data.start, title: `${x ? '⚠ ' : ''}${co?.data.code || co?.data.name || 'Class'}${c.data.kind ? ' ' + c.data.kind : ''}`, sub: [x ? `Clashes with ${x.join(', ')}` : '', c.data.venue || ''].filter(Boolean).join(' · '), color: co?.data.color || 'var(--faint)' } }) })(),
   ].sort((a, b) => a.sort.localeCompare(b.sort))
@@ -55,8 +81,9 @@ export default function Today() {
 
   return <div>
     <div className="head"><div><div className="sub">{fmtDay(t0)}</div><h1>{greet()}, Kyle</h1></div>
-      <div className="row wrap"><Seg value={mode} options={[['day', 'Day'], ['week', 'Week']]} onChange={setM} /></div></div>
+      <div className="row wrap"><span className="mob-only"><LookToggle label={false} /></span><Seg value={mode} options={[['day', 'Day'], ['week', 'Week']]} onChange={setM} /></div></div>
     <Hero />
+    <StreakNudge onTraining={() => { const s = sessions.find(x => x.sport !== 'rest' && !logOf(x)); setLogFor(s ? { s } : {}) }} />
     <div style={{ marginBottom: 24 }}><HabitRow /></div>
     {errors.length > 0 && <div className="chip warn" style={{ marginBottom: 16, whiteSpace: 'normal' }}>Calendar problem: {errors.join('; ')}</div>}
 
@@ -64,6 +91,7 @@ export default function Today() {
       <div className="stack">
         <div className="card"><h2>Training</h2>{sessions.length ? sessions.map(s => <SessionRow key={s.key} s={s} log={logOf(s)} onOpen={() => setLogFor({ s, l: logOf(s) })} />) : <div className="empty">No plan for today.</div>}
           {tomorrow.length > 0 && <div className="tiny sub" style={{ marginTop: 10 }}>Tomorrow: {tomorrow.map(s => s.title).join(' + ')}</div>}</div>
+        <QuickLog onPick={sport => setLogFor({ sport })} />
       </div>
       <div className="stack">
         <div className="card"><h2>Schedule</h2><div className="timeline">{agenda(t0).map(a => <div className="ev" key={a.id}><div className="time">{a.time}</div><div className="bar" style={{ background: a.color }} /><div className="grow">{a.title}{a.sub && <div className="tiny sub">{a.sub}</div>}</div></div>)}
@@ -82,7 +110,7 @@ export default function Today() {
           {du.map(x => <div key={x.id} className="it" style={{ borderLeftColor: 'var(--warn)' }}>{x.kind}: {x.title}</div>)}
         </div>
       })}</div>}
-    {logFor && <LogModal session={logFor.s} existing={logFor.l} onClose={() => setLogFor(null)} />}
+    {logFor && <LogModal session={logFor.s} existing={logFor.l} sport={logFor.sport} onClose={() => setLogFor(null)} />}
   </div>
 }
 export type { Assignment, Exam }
