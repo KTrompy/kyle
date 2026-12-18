@@ -5,6 +5,7 @@ import { DOW } from '../dates'
 import { fetchIcs } from '../ical'
 import { haptic } from '../feel'
 import { Reminders } from './Reminders'
+import { WidgetSetup } from './WidgetSetup'
 
 const CAL_COLORS = { google: '#3d7ea6', uni: '#6a5c9c', other: '#8a6a4f' }
 
@@ -34,6 +35,7 @@ export default function Settings() {
           <div className="li"><div className="t">Haptics<div className="tiny sub">A small tap when you tick a habit, log a session or move an event. iPhone needs iOS 18 or later.</div></div><button className={'sw' + (settings.haptics !== false ? ' on' : '')} onClick={() => { const on = settings.haptics === false; saveSettings({ haptics: on }); if (on) setTimeout(() => haptic('medium'), 50) }} aria-label="Haptics"><i /></button></div>
         </div></div>
       <Reminders />
+      <WidgetSetup />
       <div className="card"><h2>Race & training</h2><div className="form">
         <label className="f">Race<input value={settings.raceName} onChange={e => saveSettings({ raceName: e.target.value })} /></label>
         <div className="two"><label className="f">Race date<input type="date" value={settings.raceDate} onChange={e => e.target.value && saveSettings({ raceDate: e.target.value })} /></label>
