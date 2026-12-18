@@ -3,7 +3,7 @@ import { useStore, Item } from '../store'
 import { addDays, daysBetween, DOW, fmtDay, fmtMin, key, MON, parseKey, startOfWeek, today } from '../dates'
 import { sessionsFor, weekInfo, weekSessions, Session, SPORT_LABEL, Sport } from '../plan'
 import { Log, LogModal, SessionRow } from '../log'
-import { Icon, sportColor } from '../ui'
+import { Icon, Seg, sportColor } from '../ui'
 import { FullPlan, Progress } from './TrainingExtras'
 
 const PHASES = [['Base', 'Aerobic engine, technique, strength'], ['Build 1', 'Sweet spot, tempo, longer rides'], ['Build 2', 'Threshold work, bricks'], ['Peak', 'Race-specific efforts, rehearsals'], ['Taper', 'Freshen up'], ['Race week', 'Openers and race']]
@@ -29,11 +29,14 @@ export default function Training() {
   // lifting progress: heaviest kg per exercise, last vs first
   const lifts = new Map<string, { first: number; last: number; best: number; date: string }>()
   ;[...logs].sort((a, b) => a.data.date.localeCompare(b.data.date)).forEach(l => l.data.lifts?.forEach(x => { const kg = parseFloat(x.kg); if (!kg) return; const p = lifts.get(x.name); lifts.set(x.name, p ? { first: p.first, last: kg, best: Math.max(p.best, kg), date: l.data.date } : { first: kg, last: kg, best: kg, date: l.data.date }) }))
+  const [part, setPart] = useState<'week' | 'progress' | 'plan'>('week')
   const total = wNow?.total || 1
 
   return <div>
     <div className="head"><div><h1>Training</h1><div className="sub">{settings.raceName} · {fmtDay(parseKey(settings.raceDate))}</div></div>
       <button className="btn primary" onClick={() => setLogFor({})}>Log activity</button></div>
+    <div className="subtabs"><Seg value={part} options={[['week', 'This week'], ['progress', 'Progress'], ['plan', 'Full plan']]} onChange={setPart} /></div>
+    {part === 'week' && <>
     <div className="grid" style={{ marginBottom: 20 }}>
       <div className="hero" style={{ marginBottom: 0 }}><div className="row between" style={{ alignItems: 'flex-start' }}>
         <div><div className="n">{Math.max(0, daysLeft)}</div><div className="lbl">days to race{wNow ? ` · week ${wNow.index + 1} of ${wNow.total}` : ''}</div></div>
@@ -64,9 +67,9 @@ export default function Training() {
       <div className="card"><h2>Recent activity</h2><div className="list">{recent.map(l => <div className="li" key={l.id} style={{ cursor: 'pointer' }} onClick={() => setLogFor({ l })}>
         <span className="dot" style={{ background: sportColor(l.data.sport) }} /><div className="t">{l.data.title}<div className="tiny sub">{fmtDay(parseKey(l.data.date))} · {fmtMin(l.data.minutes)}{l.data.km ? ` · ${l.data.km} ${l.data.sport === 'swim' ? 'm' : 'km'}` : ''}{l.data.rpe ? ` · RPE ${l.data.rpe}` : ''}</div></div></div>)}
         {!recent.length && <div className="empty">Log your first session from Today or the week above.</div>}</div></div>
-      <Progress />
-      <FullPlan />
-    </div>
+    </div></>}
+    {part === 'progress' && <div className="grid"><Progress /></div>}
+    {part === 'plan' && <div className="grid"><FullPlan /></div>}
     {logFor && <LogModal session={logFor.s} existing={logFor.l} onClose={() => setLogFor(null)} />}
   </div>
 }

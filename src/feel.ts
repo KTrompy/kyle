@@ -2,6 +2,9 @@
 // native <input type="checkbox" switch> (iOS 18+) gives a light system tap, so we click a hidden one.
 let sw: HTMLLabelElement | null = null
 let enabled = true
+// while a finger is holding an event on iPhone, don't click the hidden switch: it can cancel the touch
+let holding = false
+export const holdTouch = (on: boolean) => { holding = on }
 export const setHaptics = (on: boolean) => { enabled = on }
 export function haptic(kind: 'light' | 'medium' | 'success' = 'light') {
   if (!enabled) return
@@ -9,6 +12,7 @@ export function haptic(kind: 'light' | 'medium' | 'success' = 'light') {
     if ('vibrate' in navigator && typeof navigator.vibrate === 'function' && !/iPhone|iPad/.test(navigator.userAgent)) {
       navigator.vibrate(kind === 'success' ? [10, 40, 14] : kind === 'medium' ? 18 : 10); return
     }
+    if (holding) return
     if (!sw) {
       sw = document.createElement('label')
       sw.setAttribute('aria-hidden', 'true')

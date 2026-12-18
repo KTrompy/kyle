@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { StoreProvider, useStore } from './store'
-import { Icon, LookToggle } from './ui'
+import { Icon, LookToggle, Seg } from './ui'
 import { isDarkLook } from './feel'
 import { Boundary } from './Boundary'
 import Today from './views/Today'
@@ -13,26 +13,35 @@ import Projects from './views/Projects'
 import Review from './views/Review'
 import Settings from './views/Settings'
 
+// Four tabs. Projects lives under Uni (switch at the top); Review and Settings open from Today / the gear.
 const TABS = [
   { id: 'calendar', label: 'Calendar', icon: Icon.cal, C: CalendarView },
   { id: 'today', label: 'Today', icon: Icon.today, C: Today },
   { id: 'training', label: 'Training', icon: Icon.train, C: Training },
   { id: 'uni', label: 'Uni', icon: Icon.uni, C: Uni },
-  { id: 'projects', label: 'Projects', icon: Icon.proj, C: Projects },
-  { id: 'review', label: 'Review', icon: Icon.review, C: Review },
-  { id: 'settings', label: 'Settings', icon: Icon.settings, C: Settings },
 ]
+const PAGES: Record<string, { tab: string; C: () => JSX.Element; back?: string }> = {
+  projects: { tab: 'uni', C: Projects },
+  review: { tab: 'today', C: Review, back: 'today' },
+  settings: { tab: 'today', C: Settings, back: 'today' },
+}
 
 function Shell() {
   const { loading, error, look } = useStore()
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'calendar')
   useEffect(() => { const f = () => setTab(location.hash.slice(1) || 'calendar'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const go = (id: string) => { location.hash = id; window.scrollTo(0, 0) }
-  const T = TABS.find(t => t.id === (tab === 'plan' ? 'today' : tab)) || TABS[0]
+  const id = tab === 'plan' ? 'today' : tab
+  const page = PAGES[id], T = TABS.find(t => t.id === (page ? page.tab : id)) || TABS[0]
+  const Body = page ? page.C : T.C
   return <div className={'app' + (T.id === 'calendar' ? ' cal-dark' + (isDarkLook(look) ? '' : ' cal-light') : '')}>
     <nav className="side"><div className="brand"><span className="logo">K</span>Kyle</div>
-      {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}<div className="side-foot"><LookToggle /></div></nav>
-    <main className="main page-in" key={T.id}>{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}{loading ? <div className="sub">Loading…</div> : <Boundary key={T.id}><T.C /></Boundary>}</main>
+      {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id && !page?.back ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}
+      <div className="side-foot"><button className={'nav' + (id === 'settings' ? ' on' : '')} onClick={() => go('settings')}>{Icon.settings}Settings</button><LookToggle /></div></nav>
+    <main className="main page-in" key={id}>{error && <div className="chip warn" style={{ marginBottom: 12 }}>{error}</div>}
+      {page?.back && <button className="backlink" onClick={() => go(page.back!)}>‹ Today</button>}
+      {T.id === 'uni' && <div className="subtabs"><Seg value={id === 'projects' ? 'projects' : 'uni'} options={[['uni', 'Uni'], ['projects', 'Projects']]} onChange={v => go(v)} /></div>}
+      {loading ? <div className="sub">Loading…</div> : <Boundary key={id}><Body /></Boundary>}</main>
     <nav className="tabbar">{TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}</nav>
   </div>
 }

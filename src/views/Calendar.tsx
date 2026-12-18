@@ -6,7 +6,7 @@ import { sessionsFor, Session, SPORT_LABEL } from '../plan'
 import { Log, LogModal } from '../log'
 import { useUni, UniEditor, Form, Klass } from './Uni'
 import { Proj, Step, StepEditor } from './Projects'
-import { haptic } from '../feel'
+import { haptic, holdTouch } from '../feel'
 
 type View = 'day' | 'week' | 'month'
 export type CalItem = { title: string; location?: string; start: string; end: string; allDay?: boolean; notes?: string }
@@ -103,7 +103,7 @@ export default function CalendarView() {
   type Mode = 'move' | 'resize' | 'copy'
   type Drag = { e: Ev; day: string; min: number; dur: number; mode: Mode; allDay: boolean }
   const [drag, setDrag] = useState<Drag | null>(null)
-  const press = useRef<{ e: Ev; x: number; y: number; off: number; touch: boolean; live: boolean; timer?: number; mode: Mode } | null>(null)
+  const press = useRef<{ e: Ev; x: number; y: number; lx?: number; ly?: number; off: number; touch: boolean; live: boolean; timer?: number; mode: Mode } | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState(0)
   const edgeT = useRef<{ dir: number; timer?: number; x: number; y: number }>({ dir: 0, x: 0, y: 0 })
@@ -125,7 +125,7 @@ export default function CalendarView() {
       if (!cur || cur.dur !== end - st) { setDrag({ e: p.e, day: key(p.e.start), min: st, dur: end - st, mode: 'resize', allDay: false }); if (cur) haptic() }
       return
     }
-    const el = hit(x, y); if (!el) return
+    const el = hit(x, y); (window as any).__dbg?.push('hit ' + !!el + ' ' + x + ',' + y); if (!el) return
     const ds = el.dataset, dur = lenOf(p.e)
     // classes always stay timed; month cells keep an event's own time and all-day-ness
     const allDay = ds.mc ? p.e.allDay : !!ds.adc && !p.e.klass
@@ -138,26 +138,29 @@ export default function CalendarView() {
     if (sc && !allDay) { const r = sc.getBoundingClientRect(); if (y < r.top + 40) sc.scrollTop -= 14; else if (y > r.bottom - 40) sc.scrollTop += 14 }
   }
   const startPress = (ev: React.PointerEvent, e: Ev, mode: Mode = 'move') => {
+    ;(window as any).__dbg?.push('start ' + canDrag(e) + ' ' + ev.button + ' ' + ev.pointerType)
     if (!canDrag(e) || ev.button > 0) return
     if (mode === 'move' && ev.altKey && e.item) mode = 'copy'
-    if (mode === 'resize') { ev.stopPropagation(); press.current = { e, x: ev.clientX, y: ev.clientY, off: 0, touch: ev.pointerType !== 'mouse', live: true, mode }; haptic(); return }
+    if (mode === 'resize') { ev.stopPropagation(); const touch = ev.pointerType !== 'mouse'; press.current = { e, x: ev.clientX, y: ev.clientY, off: 0, touch, live: true, mode }; if (touch) holdTouch(true); else haptic(); return }
     let off = 0
     if (!e.allDay && view !== 'month') { const col = (ev.currentTarget as HTMLElement).parentElement!.getBoundingClientRect(); off = (ev.clientY - col.top) / HOUR * 60 - minsOf(e.start) }
     const p = { e, x: ev.clientX, y: ev.clientY, off, touch: ev.pointerType !== 'mouse', live: false, mode } as NonNullable<typeof press.current>
     press.current = p
-    if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; haptic('medium'); moveTo(p.x, p.y) } }, 380)
+    if (p.touch) p.timer = window.setTimeout(() => { if (press.current === p) { p.live = true; holdTouch(true); haptic('medium'); moveTo(p.lx ?? p.x, p.ly ?? p.y) } }, 350)
   }
   useEffect(() => {
-    const mv = (ev: PointerEvent) => {
+    // Touch drags run on touch events: once a phone starts scrolling it cancels the pointer stream (pointercancel),
+    // which used to drop the drag. Touch events keep coming, and preventDefault on them stops the scroll.
+    const mv = (x: number, y: number) => {
       const p = press.current; if (!p) return
-      const far = Math.hypot(ev.clientX - p.x, ev.clientY - p.y)
-      if (!p.live) { if (p.touch) { if (far > 8) { clearTimeout(p.timer); press.current = null } return } if (far < 5) return; p.live = true }
-      moveTo(ev.clientX, ev.clientY)
+      const far = Math.hypot(x - p.x, y - p.y)
+      if (!p.live) { if (p.touch) { if (far > 10) { clearTimeout(p.timer); press.current = null } else { p.lx = x; p.ly = y } return } if (far < 5) return; p.live = true }
+      moveTo(x, y)
       // hold an event at the left/right edge to carry it into the previous/next week (or day)
       const g = gridRef.current?.getBoundingClientRect(), E = edgeT.current
-      E.x = ev.clientX; E.y = ev.clientY
+      E.x = x; E.y = y
       const gut = mobile ? 44 : 64
-      const dirNow = !g || p.mode === 'resize' || view === 'month' ? 0 : ev.clientX < g.left + gut ? -1 : ev.clientX > g.right - 30 ? 1 : 0
+      const dirNow = !g || p.mode === 'resize' || view === 'month' ? 0 : x < g.left + gut ? -1 : x > g.right - 30 ? 1 : 0
       if (dirNow !== E.dir) {
         clearTimeout(E.timer); E.dir = dirNow; setEdge(dirNow)
         const arm = () => { E.timer = window.setTimeout(() => { if (!press.current || E.dir !== dirNow) return; go(dirNow); haptic('medium'); setTimeout(() => moveTo(E.x, E.y), 80); arm() }, 650) }
@@ -166,17 +169,20 @@ export default function CalendarView() {
     }
     const up = () => {
       const E = edgeT.current; clearTimeout(E.timer); if (E.dir) { E.dir = 0; setEdge(0) }
-      const p = press.current; press.current = null; if (!p) return
+      const p = press.current; press.current = null; holdTouch(false); if (!p) return
       clearTimeout(p.timer)
       const d = dragRef.current; setDrag(null)
       if (!p.live) return
-      swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 60)
+      swallowClick.current = true; setTimeout(() => { swallowClick.current = false }, 400)
       if (d) { commit(d); haptic() }
     }
-    const tm = (ev: TouchEvent) => { if (press.current?.live) ev.preventDefault() }
-    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up)
-    document.addEventListener('touchmove', tm, { passive: false })
-    return () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); document.removeEventListener('touchmove', tm) }
+    const pm = (ev: PointerEvent) => { if (ev.pointerType === 'mouse' || ev.pointerType === 'pen') mv(ev.clientX, ev.clientY) }
+    const pu = (ev: PointerEvent) => { if (ev.pointerType === 'mouse' || ev.pointerType === 'pen' || !press.current?.touch) up() }
+    const tm = (ev: TouchEvent) => { const p = press.current; if (!p?.touch) return; if (p.live && ev.cancelable) ev.preventDefault(); const t = ev.touches[0]; if (t) mv(t.clientX, t.clientY) }
+    const te = () => { if (press.current?.touch) up() }
+    addEventListener('pointermove', pm); addEventListener('pointerup', pu); addEventListener('pointercancel', pu)
+    document.addEventListener('touchmove', tm, { passive: false }); document.addEventListener('touchend', te); document.addEventListener('touchcancel', te)
+    return () => { removeEventListener('pointermove', pm); removeEventListener('pointerup', pu); removeEventListener('pointercancel', pu); document.removeEventListener('touchmove', tm); document.removeEventListener('touchend', te); document.removeEventListener('touchcancel', te) }
   })
   const commit = ({ e, day, min, dur, mode, allDay }: Drag) => {
     const d0 = parseKey(day), s = new Date(d0); s.setMinutes(min); const en = new Date(+s + dur * 60000)

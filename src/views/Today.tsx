@@ -86,8 +86,7 @@ export default function Today() {
 
   return <div>
     <div className="head"><div><div className="sub">{fmtDay(t0)}</div><h1>{greet()}, Kyle</h1></div>
-      <div className="row wrap"><span className="mob-only"><LookToggle label={false} /></span><Seg value={mode} options={[['day', 'Day'], ['week', 'Week']]} onChange={setM} /></div></div>
-    <Hero />
+      <a className="icon-btn gear" href="#settings" aria-label="Settings">{Icon.settings}</a></div>
     <StreakNudge onTraining={() => { const s = sessions.find(x => x.sport !== 'rest' && !logOf(x)); setLogFor(s ? { s } : {}) }} />
     <PlanTomorrowCard onOpen={() => setPlanOpen(true)} />
     <div style={{ marginBottom: 24 }}><HabitRow /></div>
@@ -96,13 +95,13 @@ export default function Today() {
     {mode === 'day' ? <div className="grid">
       <div className="stack">
         <div className="card"><h2>Training</h2>{sessions.length ? sessions.map(s => <SessionRow key={s.key} s={s} log={logOf(s)} onOpen={() => setLogFor({ s, l: logOf(s) })} />) : <div className="empty">No plan for today.</div>}
-          {tomorrow.length > 0 && <div className="tiny sub" style={{ marginTop: 10 }}>Tomorrow: {tomorrow.map(s => s.title).join(' + ')}</div>}</div>
-        <QuickLog onPick={sport => setLogFor({ sport })} />
+          {tomorrow.length > 0 && <div className="tiny sub" style={{ marginTop: 10 }}>Tomorrow: {tomorrow.map(s => s.title).join(' + ')}</div>}
+          <div className="qlog-row"><span className="tiny sub">Log something else</span>{(['swim', 'bike', 'run', 'gym'] as Sport[]).map(sp => <button key={sp} className="chipbtn" style={{ ['--c' as any]: sportColor(sp) }} onClick={() => setLogFor({ sport: sp })}><i />{SPORT_LABEL[sp]}</button>)}</div></div>
+        <a className="card linkcard" href="#review"><div><b>Your week</b><div className="tiny sub">Sessions and habits you hit and missed, streaks</div></div><span className="sub">›</span></a>
       </div>
       <div className="stack">
         <div className="card"><h2>Schedule</h2><div className="timeline">{agenda(t0).map(a => <div className="ev" key={a.id}><div className="time">{a.time}</div><div className="bar" style={{ background: a.color }} /><div className="grow">{a.title}{a.sub && <div className="tiny sub">{a.sub}</div>}</div></div>)}
           {!agenda(t0).length && <div className="empty">Nothing scheduled. {settings.calendars.length ? '' : 'Connect Google Calendar and your uni timetable in Settings.'}</div>}</div></div>
-        <ExamCountdown />
         <div className="card"><h2>Uni: coming up</h2><div className="list">{dueSoon.map(d => { const c = course(d.c); return <div className="li" key={d.id}><span className="dot" style={{ background: c?.data.color || 'var(--faint)' }} /><div className="t">{d.title}<div className="tiny sub">{d.kind} {d.date === tk ? 'today' : DOW[parseKey(d.date).getDay()] + ' ' + parseKey(d.date).getDate()}{c ? ` · ${c.data.code}` : ''}</div>{(() => { const w = trainingClash(d.date, settings); return w ? <div className="tiny" style={{ color: 'var(--warn)' }}>⚠ {w}</div> : null })()}</div><span className={'chip' + (d.date <= key(addDays(t0, 2)) ? ' warn' : '')}>{daysBetween(t0, parseKey(d.date))}d</span></div> })}
           {!dueSoon.length && <div className="empty">Nothing due in the next week.</div>}</div></div>
       </div>
