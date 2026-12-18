@@ -169,6 +169,8 @@ Deno.serve(async (req) => {
       await db.from('push_log').delete().lt('sent_at', new Date(Date.now() - 30 * 864e5).toISOString())
       return json({ ok: true, fired: out })
     }
+    // server-side check (cron secret only): write a review for one user now
+    if (body.action === 'review-now' && req.headers.get('x-cron-secret') === await secret('cron_secret') && body.user) return json(await writeReview(body.user))
     const token = (req.headers.get('authorization') || '').replace(/^Bearer /i, '')
     const { data: u } = await db.auth.getUser(token)
     if (!u?.user) return json({ error: 'sign in first' }, 401)
