@@ -6,6 +6,7 @@ import { sessionsFor, weekInfo, Session, Sport, SPORT_LABEL } from '../plan'
 import { Log, LogModal, SessionRow } from '../log'
 import { useUni, Assignment, Exam } from './Uni'
 import { ExamCountdown } from './Study'
+import { PlanTomorrow, PlanTomorrowCard } from './PlanTomorrow'
 import { trainingClash } from '../study'
 
 const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
@@ -57,6 +58,8 @@ export function QuickLog({ onPick }: { onPick: (s: Sport) => void }) {
 export default function Today() {
   const { of, settings } = useStore()
   const [mode, setMode] = useState<'day' | 'week'>('day')
+  const [planOpen, setPlanOpen] = useState(location.hash === '#plan')
+  const closePlan = () => { setPlanOpen(false); if (location.hash === '#plan') history.replaceState(null, '', '#today') }
   const setM = (m: 'day' | 'week') => setMode(m)
   const [logFor, setLogFor] = useState<{ s?: Session; l?: Item<Log>; sport?: Sport } | null>(null)
   const t0 = today(), ws = startOfWeek(t0)
@@ -86,6 +89,7 @@ export default function Today() {
       <div className="row wrap"><span className="mob-only"><LookToggle label={false} /></span><Seg value={mode} options={[['day', 'Day'], ['week', 'Week']]} onChange={setM} /></div></div>
     <Hero />
     <StreakNudge onTraining={() => { const s = sessions.find(x => x.sport !== 'rest' && !logOf(x)); setLogFor(s ? { s } : {}) }} />
+    <PlanTomorrowCard onOpen={() => setPlanOpen(true)} />
     <div style={{ marginBottom: 24 }}><HabitRow /></div>
     {errors.length > 0 && <div className="chip warn" style={{ marginBottom: 16, whiteSpace: 'normal' }}>Calendar problem: {errors.join('; ')}</div>}
 
@@ -113,6 +117,7 @@ export default function Today() {
           {du.map(x => <div key={x.id} className="it" style={{ borderLeftColor: 'var(--warn)' }}>{x.kind}: {x.title}</div>)}
         </div>
       })}</div>}
+    {planOpen && <PlanTomorrow onClose={closePlan} />}
     {logFor && <LogModal session={logFor.s} existing={logFor.l} sport={logFor.sport} onClose={() => setLogFor(null)} />}
   </div>
 }

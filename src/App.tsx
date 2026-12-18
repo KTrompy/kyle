@@ -28,7 +28,7 @@ function Shell() {
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'calendar')
   useEffect(() => { const f = () => setTab(location.hash.slice(1) || 'calendar'); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f) }, [])
   const go = (id: string) => { location.hash = id; window.scrollTo(0, 0) }
-  const T = TABS.find(t => t.id === tab) || TABS[0]
+  const T = TABS.find(t => t.id === (tab === 'plan' ? 'today' : tab)) || TABS[0]
   return <div className={'app' + (T.id === 'calendar' ? ' cal-dark' + (isDarkLook(look) ? '' : ' cal-light') : '')}>
     <nav className="side"><div className="brand"><span className="logo">K</span>Kyle</div>
       {TABS.map(t => <button key={t.id} className={'nav' + (t.id === T.id ? ' on' : '')} onClick={() => go(t.id)}>{t.icon}{t.label}</button>)}<div className="side-foot"><LookToggle /></div></nav>

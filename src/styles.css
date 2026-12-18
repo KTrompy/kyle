@@ -537,3 +537,8 @@ html body{color:var(--ink);background:var(--bg)}
 .mc.drop{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 .mev.lifted{opacity:.3}
 .mev.drag-ghost{background:var(--card);box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.nudge.plan-card{border-color:color-mix(in srgb,var(--accent) 35%,transparent);background:var(--accent-soft)}
+.nudge.plan-card.done{opacity:.75}
+.nudge .fl{font-size:18px}
+.review-md h3{font-size:14px;font-weight:650;margin:14px 0 4px}.review-md h3:first-child{margin-top:0}
+.review-md p{margin:0 0 6px;font-size:14px;line-height:1.5}.review-md ul{margin:0 0 6px;padding-left:18px;font-size:14px;line-height:1.5}

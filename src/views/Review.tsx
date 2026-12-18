@@ -5,6 +5,8 @@ import { weekSessions, weekInfo } from '../plan'
 import { Log } from '../log'
 import { useHabits, Icon } from '../ui'
 import { useUni } from './Uni'
+import { askClaudeReview } from '../push'
+import { haptic } from '../feel'
 
 export function weekStats(ws: Date, ctx: { settings: any; logs: any[]; isDone: (n: string, d: string) => boolean; habits: string[] }) {
   const days = weekSessions(ws, ctx.settings)
@@ -20,6 +22,28 @@ export function weekStats(ws: Date, ctx: { settings: any; logs: any[]; isDone: (
     missed: planned.filter(s => s.date < key(today()) && !ctx.logs.some(l => l.data.sessionKey === s.key)),
     rpeHigh: wl.filter(l => (l.data.rpe || 0) >= 9).length,
   }
+}
+
+function Md({ text }: { text: string }) {
+  const out: JSX.Element[] = []; let ul: string[] = []
+  const flush = () => { if (ul.length) out.push(<ul key={out.length}>{ul.map((l, i) => <li key={i}>{l}</li>)}</ul>); ul = [] }
+  text.split('\n').forEach(l => { const t = l.trim(); if (/^[-*] /.test(t)) ul.push(t.slice(2).replace(/\*\*/g, '')); else { flush(); if (t.startsWith('#')) out.push(<h3 key={out.length}>{t.replace(/^#+\s*/, '')}</h3>); else if (t) out.push(<p key={out.length}>{t.replace(/\*\*/g, '')}</p>) } }); flush()
+  return <div className="review-md">{out}</div>
+}
+
+function ClaudeReview({ ws }: { ws: Date }) {
+  const { of } = useStore()
+  const r = of<{ week: string; text: string; at: string }>('review').find(x => x.data.week === key(ws))
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('')
+  const [fresh, setFresh] = useState<{ week: string; text: string } | null>(null)
+  const isCurrent = key(ws) === key(startOfWeek(today()))
+  const text = fresh?.week === key(ws) ? fresh.text : r?.data.text
+  const write = async () => { setBusy(true); setErr(''); try { const d = await askClaudeReview(); setFresh(d); haptic('success') } catch (e: any) { setErr(e.message === 'needs-key' ? 'Claude isn’t connected yet: it needs an API key added in Supabase (see the steps I sent you).' : e.message) } setBusy(false) }
+  return <div className="card" style={{ gridColumn: '1/-1' }}>
+    <div className="row between"><h2 style={{ margin: 0 }}>Claude’s review</h2>{isCurrent && <button className="btn sm" disabled={busy} onClick={write}>{busy ? 'Writing…' : text ? 'Rewrite' : 'Write it now'}</button>}</div>
+    <div style={{ marginTop: 12 }}>{text ? <Md text={text} /> : <div className="empty">{isCurrent ? 'Claude writes this every Sunday at 7pm. Tap “Write it now” for a mid-week check-in.' : 'No review was written for this week.'}</div>}</div>
+    {err && <div className="tiny" style={{ color: 'var(--warn)', marginTop: 8 }}>{err}</div>}
+  </div>
 }
 
 export default function Review() {
@@ -58,8 +82,9 @@ export default function Review() {
       {s.habit.map(h => <div className="stat" key={h.name}><span className="tiny sub">{h.name}</span><b>{h.n}/{h.of}</b></div>)}
     </div></div>
     <div className="grid">
-      <div className="card"><h2>Coach</h2><div className="stack small">{notes.map((n, i) => <p key={i} style={{ margin: 0 }}>{n}</p>)}</div>
-        <p className="tiny sub" style={{ marginTop: 14 }}>AI weekly reviews from Claude are coming next.</p></div>
+      <ClaudeReview ws={ws} />
+      <div className="card"><h2>Quick notes</h2><div className="stack small">{notes.map((n, i) => <p key={i} style={{ margin: 0 }}>{n}</p>)}</div>
+</div>
       <div className="card"><h2>Streaks</h2><div className="list">{habits.map(h => <div className="li" key={h}><div className="t">{h}</div><span className="row small" style={{ gap: 4 }}><span style={{ width: 14, lineHeight: 0, color: 'var(--warn)' }}>{Icon.flame}</span>{streak(h)}</span><span className="tiny sub" style={{ width: 70, textAlign: 'right' }}>best {best(h)}</span></div>)}</div></div>
       <div className="card"><h2>Last 8 weeks</h2>
         <div className="row" style={{ alignItems: 'flex-end', height: 120, gap: 6 }}>{hist.map(h => <div key={key(h.w)} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }} title={`${fmtDay(h.w)}: ${fmtMin(h.minutes)} of ${fmtMin(h.plannedMin)}`}>

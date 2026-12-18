@@ -21,7 +21,10 @@ export type Settings = {
   // per-session edits to the generated plan, keyed by session key; hiddenEvents: synced event ids hidden locally
   moves?: Record<string, SessionEdit>; hiddenEvents?: string[]
   autoLook?: boolean; haptics?: boolean; studyHours?: number
+  reminders?: Reminders
 }
+export type Reminders = { on?: boolean; training?: string; trainingNudge?: string; read?: string; plan?: string; classes?: boolean; deadlines?: boolean; review?: boolean }
+export const REMINDER_DEFAULTS: Required<Reminders> = { on: true, training: '06:30', trainingNudge: '19:30', read: '21:00', plan: '20:30', classes: true, deadlines: true, review: true }
 export type SessionEdit = { date?: string; skip?: boolean; title?: string; minutes?: number; detail?: string; time?: string }
 export const DEFAULT_SETTINGS: Settings = {
   raceName: 'IRONMAN 70.3 Durban', raceDate: '2027-06-13', planStart: '2026-11-30', weeklyHours: 8, restDay: 1,
