@@ -15,7 +15,7 @@ export function GoogleSync() {
   useEffect(() => {
     refresh()
     const q = new URLSearchParams(location.search).get('gcal')
-    if (q) { setMsg(q === 'ok' ? '✓ Google Calendar connected. Your events are syncing both ways.' : 'Google sign-in didn’t finish. Try Connect again.'); history.replaceState(null, '', location.pathname + location.hash); if (q === 'ok') { haptic('success'); reload() } }
+    if (q) { setMsg(q === 'ok' ? '✓ Google Calendar connected. Your events are syncing both ways.' : q === 'secret' ? 'Google rejected the client secret saved in Supabase (GOOGLE_CLIENT_SECRET). Copy it again from Google Cloud → Credentials, save it in Supabase, then Connect again.' : 'Google sign-in didn’t finish. Try Connect again.'); history.replaceState(null, '', location.pathname + location.hash); if (q === 'ok') { haptic('success'); reload() } }
   }, [])
   const run = async (f: () => Promise<any>) => { setBusy(true); setMsg(''); try { await f() } catch (e: any) { setMsg(e.message || String(e)) } setBusy(false); refresh() }
   return <div className="card"><h2>Google Calendar</h2>

@@ -16,7 +16,8 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const back = (q: string) => new Response(null, { status: 302, headers: { Location: `${APP}?gcal=${q}#settings` } })
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
-const CID = () => Deno.env.get('GOOGLE_CLIENT_ID')!, CSEC = () => Deno.env.get('GOOGLE_CLIENT_SECRET')!
+const clean = (v?: string) => (v || '').trim().replace(/^["']|["']$/g, '').trim()
+const CID = () => clean(Deno.env.get('GOOGLE_CLIENT_ID')), CSEC = () => clean(Deno.env.get('GOOGLE_CLIENT_SECRET'))
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dkey = (d: Date) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
@@ -115,7 +116,7 @@ Deno.serve(async (req) => {
       const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ code, client_id: CID(), client_secret: CSEC(), redirect_uri: SELF, grant_type: 'authorization_code' }) })
       const j = await r.json()
-      if (!r.ok || !j.refresh_token) { console.error('token exchange', j); return back('error') }
+      if (!r.ok || !j.refresh_token) { console.error('token exchange', j); return back(j.error === 'invalid_client' ? 'secret' : 'error') }
       const cal = await g(j.access_token, 'https://www.googleapis.com/calendar/v3/calendars/primary')
       await db.from('gcal_accounts').upsert({ user_id: st.user_id, refresh_token: j.refresh_token, email: cal.body?.id || null, connected_at: new Date().toISOString() })
       await setFlag(st.user_id, true)
